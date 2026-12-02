@@ -289,7 +289,7 @@ async function afterLogin(token){
   await refresh(true);
   var D = S.D;
   if (D && D.me.role === 'kid') S.tab = D.me.id;
-  else if (D && !D.kids.length) { S.tab = 'set'; S.view = 'acct'; }
+  else if (D && !D.kids.length) { S.tab = 'admin'; S.adm = 'acct'; }
   else S.tab = D && D.kids[0] ? D.kids[0].id : 'set';
   render(); startPoll();
   toast('登入成功：' + D.me.name);
@@ -311,7 +311,7 @@ async function doLogin(){
 }
 function applyBox(){
   return '<button class="btn ghost small" onclick="S.view=null;render()">‹ 返回</button>' +
-    '<div class="card"><h3>📝 申請帳號</h3><p class="muted" style="margin-top:0">送出後，要等大人在「設定 → 帳號管理」核准才能登入</p>' +
+    '<div class="card"><h3>📝 申請帳號</h3><p class="muted" style="margin-top:0">送出後，要等大人在「後台 → 帳號」核准才能登入</p>' +
     '<div class="field"><label>我是</label><div class="seg" id="apR"><button type="button" class="on" data-r="kid" onclick="apRole(this)">🧒 小孩</button><button type="button" data-r="parent" onclick="apRole(this)">🧑 大人</button></div></div>' +
     '<div class="field"><label>名字</label><input class="inp" id="apN"></div>' +
     '<div class="field"><label>帳號（中英文數字都可以）</label><input class="inp" id="apA" autocapitalize="off"></div>' +
@@ -368,7 +368,7 @@ function renderTop(){
 function adminBadge(){
   var D = S.D;
   return D.submissions.filter(function(s){ return s.status === 'pending'; }).length +
-    D.redemptions.filter(function(x){ return x.status === 'pending'; }).length;
+    D.redemptions.filter(function(x){ return x.status === 'pending'; }).length + (D.pendingUsers || []).length;
 }
 
 function renderKidTabs(){
@@ -383,9 +383,8 @@ function renderKidTabs(){
       (pend ? '<span class="badge">' + pend + '</span>' : '') + '</button>';
   });
   var b = isParent() ? adminBadge() : 0;
-  var pu = isParent() ? (D.pendingUsers || []).length : 0;
-  h += '<button class="ktab admin ' + (S.tab === 'admin' ? 'on' : '') + '" onclick="goTab(\'admin\')"><span class="ke">🛠️</span><span class="kn">後台</span><span class="kp">審核・扣分</span>' + (b ? '<span class="badge">' + b + '</span>' : '') + '</button>';
-  h += '<button class="ktab admin set ' + (S.tab === 'set' ? 'on' : '') + '" onclick="goTab(\'set\')"><span class="ke">⚙️</span><span class="kn">設定</span><span class="kp">' + (isGuest() ? '登入' : '管理') + '</span>' + (pu ? '<span class="badge">' + pu + '</span>' : '') + '</button>';
+  h += '<button class="ktab admin ' + (S.tab === 'admin' ? 'on' : '') + '" onclick="goTab(\'admin\')"><span class="ke">🛠️</span><span class="kn">後台</span><span class="kp">大人管理</span>' + (b ? '<span class="badge">' + b + '</span>' : '') + '</button>';
+  h += '<button class="ktab admin set ' + (S.tab === 'set' ? 'on' : '') + '" onclick="goTab(\'set\')"><span class="ke">⚙️</span><span class="kn">設定</span><span class="kp">' + (isGuest() ? '登入' : '管理') + '</span></button>';
   h += '</div></div>';
   $('tabs').innerHTML = h;
 }
@@ -527,16 +526,17 @@ function needParent(){
 function renderAdmin(){
   var D = S.D;
   if (!isParent()) return needParent();
-  if (!S.adm || ['review', 'pen', 'pts'].indexOf(S.adm) < 0) S.adm = 'review';
+  if (!S.adm || ['review', 'pen', 'pts', 'acct'].indexOf(S.adm) < 0) S.adm = 'review';
   var pend = D.submissions.filter(function(s){ return s.status === 'pending'; });
   var pendR = D.redemptions.filter(function(x){ return x.status === 'pending'; });
-  var items = [['review', '📝 審核', pend.length], ['pen', '⚖️ 加扣分', 0], ['pts', '🎁 兌換禮物', pendR.length]];
+  var items = [['review', '📝 審核', pend.length], ['pen', '⚖️ 加扣分', 0], ['pts', '🎁 兌換', pendR.length], ['acct', '👥 帳號', (D.pendingUsers || []).length]];
   var h = '<div class="subnav">' + items.map(function(it){
     return '<button class="' + (S.adm === it[0] ? 'on' : '') + '" onclick="S.adm=\'' + it[0] + '\';S.histKid=null;render()">' + it[1] + (it[2] ? '<span class="badge2">' + it[2] + '</span>' : '') + '</button>';
   }).join('') + '</div>';
   if (S.adm === 'review') h += pReview(pend);
   else if (S.adm === 'pen') h += pPenalty();
-  else h += pPoints(pendR);
+  else if (S.adm === 'pts') h += pPoints(pendR);
+  else h += pAccounts();
   return h;
 }
 
@@ -777,7 +777,6 @@ function renderSet(){
   var v = S.view;
   if (isParent()) {
     if (v === 'tasks') return backBtn() + pTasks();
-    if (v === 'acct') return backBtn() + pAccounts();
     if (v === 'mode') return backBtn() + pMode();
     if (v === 'pens') return backBtn() + pItems('penalties', '⚠️ 扣分項目', '扣');
     if (v === 'gifts') return backBtn() + pItems('rewards', '🎁 禮物', '需要');
@@ -789,7 +788,6 @@ function renderSet(){
     h += '<div class="card"><div class="sub-h" style="margin-top:0">管理</div>' +
       '<button class="menu-item" onclick="S.view=\'tasks\';render()"><span class="i">📋</span><span class="grow">任務設定<div class="muted">上課期間／寒暑假任務</div></span>›</button>' +
       '<button class="menu-item" onclick="S.view=\'mode\';render()"><span class="i">' + (D.mode === 'vacation' ? '🏖️' : '🏫') + '</span><span class="grow">寒暑假／開學日切換<div class="muted">目前：' + modeName(D.mode) + (D.modeOverride === 'auto' ? '（依日期自動）' : '（手動固定）') + '</div></span>›</button>' +
-      '<button class="menu-item" onclick="S.view=\'acct\';render()"><span class="i">👥</span><span class="grow">帳號管理' + (pu ? ' <span class="badge2">' + pu + ' 個申請</span>' : '') + '<div class="muted">小朋友分頁、大人帳號、核准申請</div></span>›</button>' +
       '<button class="menu-item" onclick="S.view=\'pens\';render()"><span class="i">⚠️</span><span class="grow">扣分項目<div class="muted">' + D.penalties.length + ' 項</div></span>›</button>' +
       '<button class="menu-item" onclick="S.view=\'gifts\';render()"><span class="i">🎁</span><span class="grow">禮物<div class="muted">' + D.rewards.length + ' 項</div></span>›</button>' +
       '<button class="menu-item" onclick="familyModal()"><span class="i">🏠</span><span class="grow">家庭名稱<div class="muted">' + esc(D.familyName || '未設定') + '</div></span>›</button></div>';
