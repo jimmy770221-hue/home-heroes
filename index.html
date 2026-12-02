@@ -136,7 +136,7 @@ input,select{font:inherit;color:inherit}
 <script>
 /* ======== 設定 ======== */
 // 部署後的 Apps Script 網址
-var DEFAULT_API = 'https://script.google.com/macros/s/__DEPLOYMENT_ID__/exec';
+var DEFAULT_API = 'https://script.google.com/macros/s/AKfycbxrGl_b_yV29oVF9grlxW4z2Npkt-XMYfOVzGJQ_S38kKIk5knLD_F6jc8rBTTYL9iNNw/exec';
 (function(){ var q = new URLSearchParams(location.search).get('api'); if (q) localStorage.setItem('hh_api', q); })();
 var API = localStorage.getItem('hh_api') || DEFAULT_API;
 
@@ -221,7 +221,7 @@ document.addEventListener('visibilitychange', function(){ if (document.visibilit
 
 /* ======== 啟動 ======== */
 async function boot(){
-  if (API.indexOf('__DEPLOYMENT_ID__') >= 0) { $('app').innerHTML = '<div class="empty">尚未設定雲端網址</div>'; return; }
+  if (!API) { $('app').innerHTML = '<div class="empty">尚未設定雲端網址</div>'; return; }
   if (S.token) {
     try { var r = await api('load', {}, true); S.D = r; S.ver = r.ver; render(); startPoll(); return; }
     catch (e) { S.token = ''; localStorage.removeItem('hh_token'); }
