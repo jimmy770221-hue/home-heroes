@@ -1139,6 +1139,18 @@ function installHelp(){
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
 
+/* ---------------- 有新版本就自動更新 ---------------- */
+var APP_BUILD = 'b12';
+async function checkUpdate(){
+  try {
+    var h = await fetch('index.html?u=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.text(); });
+    var m = h.match(/var APP_BUILD = '([^']+)'/);
+    if (m && m[1] !== APP_BUILD && !S.pending && !$('modal').innerHTML) { toast('發現新版本，自動更新中…'); setTimeout(function(){ location.reload(); }, 800); }
+  } catch (e) {}
+}
+setInterval(function(){ if (document.visibilityState === 'visible') checkUpdate(); }, 60000);
+document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') checkUpdate(); });
+
 boot();
 </script>
 </body>
