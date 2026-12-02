@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>家事小英雄</title>
+<meta name="theme-color" content="#ff9f43">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="家事小英雄">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Huninn&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#fff8ee; --card:#ffffff; --ink:#3b2f2a; --sub:#8a7a70; --line:#f1e4d3;
+  --main:#ff9f43; --main2:#ff7a45; --ok:#2ec27e; --bad:#ef4f5f; --wait:#f6b93b; --blue:#4c8dff;
+  --r:18px; --shadow:0 4px 14px rgba(120,70,20,.08);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Huninn","jf-openhuninn","PingFang TC","Microsoft JhengHei",sans-serif;font-size:16px}
+body{min-height:100vh;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+button{font:inherit;cursor:pointer;border:0}
+input,select{font:inherit;color:inherit}
+.wrap{max-width:760px;margin:0 auto;padding:12px 14px}
+.hidden{display:none!important}
+.center{text-align:center}
+.muted{color:var(--sub);font-size:.9rem}
+.row{display:flex;gap:8px;align-items:center}
+.grow{flex:1;min-width:0}
+.wrapflex{display:flex;flex-wrap:wrap;gap:8px}
+
+/* 頂部 */
+.top{position:sticky;top:0;z-index:20;background:linear-gradient(135deg,var(--main),var(--main2));color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 12px;box-shadow:0 2px 10px rgba(255,122,69,.3)}
+.top .in{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:10px}
+.top h1{font-size:1.15rem;margin:0;font-weight:normal;line-height:1.3}
+.top .who{font-size:.85rem;opacity:.95}
+.mode{display:inline-block;padding:2px 10px;border-radius:99px;font-size:.8rem;background:rgba(255,255,255,.25)}
+.sync{width:9px;height:9px;border-radius:50%;background:#b9f6ca;display:inline-block;margin-left:6px;transition:.3s}
+.sync.busy{background:#fff59d}.sync.err{background:#ff8a80}
+.iconbtn{background:rgba(255,255,255,.22);color:#fff;border-radius:12px;padding:7px 11px;font-size:.9rem}
+
+/* 卡片 */
+.card{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:14px;margin:12px 0}
+.card h3{margin:0 0 10px;font-size:1.05rem;font-weight:normal;display:flex;align-items:center;gap:6px}
+.big{font-size:2.6rem;line-height:1}
+.pts{font-variant-numeric:tabular-nums}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:99px;font-size:.8rem;background:#f4ece2;color:var(--sub);white-space:nowrap}
+.chip.ok{background:#e3f8ee;color:#1a9a5e}.chip.bad{background:#fde6e8;color:#d6334a}.chip.wait{background:#fff3d6;color:#b7791f}.chip.blue{background:#e6efff;color:#2d6ae0}
+.plus{color:var(--ok)}.minus{color:var(--bad)}
+
+/* 按鈕 */
+.btn{background:var(--main);color:#fff;border-radius:14px;padding:11px 18px;font-size:1rem;box-shadow:0 3px 0 #e0802a}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 #e0802a}
+.btn.full{width:100%;display:block}
+.btn.ok{background:var(--ok);box-shadow:0 3px 0 #1f9a62}.btn.bad{background:var(--bad);box-shadow:0 3px 0 #c03342}
+.btn.ghost{background:#f4ece2;color:var(--ink);box-shadow:0 3px 0 #e3d5c3}
+.btn.small{padding:7px 12px;font-size:.9rem;border-radius:11px}
+.btn:disabled{opacity:.45;pointer-events:none}
+.link{background:none;color:var(--main2);padding:4px;text-decoration:underline}
+
+/* 表單 */
+.field{margin:10px 0}
+.field label{display:block;font-size:.9rem;color:var(--sub);margin-bottom:5px}
+.inp{width:100%;padding:12px 14px;border:2px solid var(--line);border-radius:14px;background:#fffdf9;outline:none;font-size:1rem}
+.inp:focus{border-color:var(--main)}
+.seg{display:flex;background:#f4ece2;border-radius:14px;padding:4px;gap:4px}
+.seg button{flex:1;background:none;border-radius:11px;padding:9px 6px;color:var(--sub);font-size:.95rem}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:var(--shadow)}
+.pick{border:2px solid var(--line);background:#fff;border-radius:14px;padding:8px 12px;font-size:.95rem;color:var(--ink)}
+.pick.on{border-color:var(--main);background:#fff4e6}
+
+/* 任務清單 */
+.task{display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;border:2px solid var(--line);margin:8px 0;background:#fff;transition:.15s;user-select:none}
+.task.tap{cursor:pointer}
+.task.sel{border-color:var(--ok);background:#effbf4}
+.task .emo{font-size:1.8rem;width:44px;height:44px;display:flex;align-items:center;justify-content:center;background:#fff4e6;border-radius:12px;flex:none}
+.task .t{font-size:1.05rem}
+.box{width:30px;height:30px;border-radius:10px;border:3px solid #ddd0bf;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:1.1rem}
+.task.sel .box{background:var(--ok);border-color:var(--ok)}
+.task.done{opacity:.85;background:#fafafa}
+
+/* 小孩頭像 */
+.av{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.4rem;color:#fff;flex:none}
+.kidcard{display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;background:#fff;border:2px solid var(--line);margin:8px 0}
+
+/* 底部分頁 */
+.tabs{position:fixed;bottom:0;left:0;right:0;z-index:30;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);box-shadow:0 -3px 12px rgba(120,70,20,.06)}
+.tabs .in{display:flex;max-width:760px;width:100%}
+.tabs button{flex:1;background:none;padding:8px 2px 9px;color:var(--sub);font-size:.78rem;display:flex;flex-direction:column;align-items:center;gap:2px;position:relative}
+.tabs button .i{font-size:1.45rem;filter:grayscale(.8);opacity:.7}
+.tabs button.on{color:var(--main2)}
+.tabs button.on .i{filter:none;opacity:1}
+.badge{position:absolute;top:3px;left:calc(50% + 8px);background:var(--bad);color:#fff;border-radius:99px;font-size:.7rem;min-width:18px;height:18px;line-height:18px;padding:0 5px}
+
+/* 視窗 */
+.mask{position:fixed;inset:0;background:rgba(60,40,20,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+@media(min-width:700px){.mask{align-items:center}}
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+@media(min-width:700px){.sheet{border-radius:22px}}
+.sheet h2{margin:4px 0 12px;font-size:1.2rem;font-weight:normal}
+.toast{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top));transform:translateX(-50%);background:#3b2f2a;color:#fff;padding:10px 18px;border-radius:14px;z-index:99;font-size:.95rem;max-width:90vw;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.toast.err{background:var(--bad)}
+.emogrid{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.emogrid button{background:#fff;border:2px solid var(--line);border-radius:10px;font-size:1.3rem;width:42px;height:42px}
+.emogrid button.on{border-color:var(--main)}
+.list-item{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px dashed var(--line)}
+.list-item:last-child{border-bottom:0}
+.empty{text-align:center;color:var(--sub);padding:24px 8px}
+.empty .e{font-size:2.6rem;display:block;margin-bottom:6px}
+.hero{background:linear-gradient(135deg,#ffd36e,#ffad5a);color:#5a3410;border-radius:22px;padding:18px;display:flex;align-items:center;gap:14px;box-shadow:var(--shadow)}
+.hero .big{font-size:3rem}
+.login-logo{font-size:4.5rem;text-align:center;margin:26px 0 4px}
+.menu-item{display:flex;align-items:center;gap:12px;padding:14px 12px;background:#fff;border-radius:16px;margin:8px 0;border:2px solid var(--line);width:100%;text-align:left;color:var(--ink);font-size:1rem}
+.menu-item .i{font-size:1.5rem}
+.sub-h{font-size:.85rem;color:var(--sub);margin:16px 4px 4px}
+.colorrow{display:flex;gap:8px;flex-wrap:wrap}
+.colorrow button{width:36px;height:36px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px var(--line)}
+.colorrow button.on{box-shadow:0 0 0 3px var(--ink)}
+.spin{display:inline-block;width:18px;height:18px;border:3px solid rgba(0,0,0,.15);border-top-color:var(--main);border-radius:50%;animation:sp 0.8s linear infinite;vertical-align:middle}
+@keyframes sp{to{transform:rotate(360deg)}}
+.celebrate{position:fixed;inset:0;pointer-events:none;z-index:98;display:flex;align-items:center;justify-content:center;font-size:5rem;animation:pop 1.2s ease forwards}
+@keyframes pop{0%{transform:scale(.3);opacity:0}30%{transform:scale(1.15);opacity:1}80%{opacity:1}100%{transform:scale(1);opacity:0}}
+</style>
+</head>
+<body>
+<div id="top"></div>
+<div class="wrap" id="app"><div class="empty" style="margin-top:30vh"><span class="spin"></span><br><br>載入中…</div></div>
+<div id="tabs"></div>
+<div id="modal"></div>
+
+<script>
+/* ======== 設定 ======== */
+// 部署後的 Apps Script 網址
+var DEFAULT_API = 'https://script.google.com/macros/s/__DEPLOYMENT_ID__/exec';
+(function(){ var q = new URLSearchParams(location.search).get('api'); if (q) localStorage.setItem('hh_api', q); })();
+var API = localStorage.getItem('hh_api') || DEFAULT_API;
+
+var EMOJIS = ['🧹','🧽','🍽️','🗑️','👕','🧺','🛏️','🪴','🐶','📚','✏️','🎒','🦷','🛁','🧸','👟','🥢','🍚','🚿','🪥','🧼','📖','🎹','🏃','⭐','😠','🤥','😤','📱','⏰','🙅','🎮','🍕','🍦','🎁','🧁','🎬','💰','🏞️','🎨'];
+var COLORS = ['#ff7a45','#4c8dff','#2ec27e','#b06cff','#ff5c8a','#00b8d4','#f6b93b','#8d6e63'];
+var KID_EMO = ['🐯','🐰','🐻','🐼','🦊','🐱','🐶','🐵','🦁','🐨','🐸','🦄'];
+
+/* ======== 狀態 ======== */
+var S = {
+  token: localStorage.getItem('hh_token') || '',
+  D: null, ver: null,
+  tab: null, sel: {}, busy: false,
+  taskPeriod: 'school', taskKid: 'ALL', reviewKid: 'ALL',
+  penKids: {}, histKid: null, view: null
+};
+
+/* ======== 工具 ======== */
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function toast(msg, err){
+  var t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg;
+  document.body.appendChild(t); setTimeout(function(){ t.remove(); }, err ? 3200 : 2000);
+}
+function celebrate(e){ var c = document.createElement('div'); c.className = 'celebrate'; c.textContent = e || '🎉'; document.body.appendChild(c); setTimeout(function(){ c.remove(); }, 1300); }
+function setSync(cls){ var s = document.querySelector('.sync'); if (s) s.className = 'sync ' + (cls || ''); }
+function kidById(id){ var k = (S.D && S.D.kids || []).filter(function(x){ return x.id === id; })[0]; return k || { name: '（已刪除）', color: '#bbb', emoji: '❔' }; }
+function av(k, size){ size = size || 42; return '<div class="av" style="width:'+size+'px;height:'+size+'px;font-size:'+(size*0.55)+'px;background:'+esc(k.color || '#ffb36b')+'">'+esc(k.emoji || '🙂')+'</div>'; }
+function modeName(m){ return m === 'vacation' ? '寒暑假' : '上課期間'; }
+function periodName(p){ return p === 'vacation' ? '寒暑假' : p === 'both' ? '都要做' : '上課期間'; }
+function fmtDate(d){ if (!d) return ''; var p = String(d).slice(0,10).split('-'); var w = '日一二三四五六'[new Date(p[0], p[1]-1, p[2]).getDay()]; return Number(p[1]) + '/' + Number(p[2]) + '（' + w + '）'; }
+function signed(n){ return (n > 0 ? '+' : '') + n; }
+
+async function api(action, data, quiet){
+  var body = Object.assign({ action: action, token: S.token }, data || {});
+  setSync('busy');
+  try {
+    var res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+    var j = await res.json();
+    setSync('');
+    if (!j.ok) {
+      if (/登入|停用/.test(j.error || '') && action !== 'login') { logout(true); }
+      throw new Error(j.error || '發生錯誤');
+    }
+    return j;
+  } catch (e) {
+    setSync('err');
+    if (!quiet) toast(e.message === 'Failed to fetch' ? '連線失敗，請檢查網路' : e.message, true);
+    throw e;
+  }
+}
+
+/* 執行一個會修改資料的動作，完成後重新載入 */
+async function act(action, data, okMsg, btn){
+  if (S.busy) return false;
+  S.busy = true;
+  var old; if (btn) { old = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>'; }
+  try {
+    var r = await api(action, data);
+    if (okMsg) toast(okMsg);
+    await refresh(true);
+    return r || true;
+  } catch (e) { return false; }
+  finally { S.busy = false; if (btn && document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = old; } }
+}
+
+/* ======== 同步 ======== */
+var pollTimer = null;
+async function refresh(force){
+  if (!S.token) return;
+  try {
+    var r = await api('load', { knownVer: force ? null : S.ver }, true);
+    if (r.same) return;
+    S.D = r; S.ver = r.ver;
+    render();
+  } catch (e) {}
+}
+function startPoll(){
+  clearInterval(pollTimer);
+  pollTimer = setInterval(function(){ if (document.visibilityState === 'visible' && !S.busy) refresh(false); }, 5000);
+}
+document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') refresh(false); });
+
+/* ======== 啟動 ======== */
+async function boot(){
+  if (API.indexOf('__DEPLOYMENT_ID__') >= 0) { $('app').innerHTML = '<div class="empty">尚未設定雲端網址</div>'; return; }
+  if (S.token) {
+    try { var r = await api('load', {}, true); S.D = r; S.ver = r.ver; render(); startPoll(); return; }
+    catch (e) { S.token = ''; localStorage.removeItem('hh_token'); }
+  }
+  try {
+    var st = await api('status', {}, true);
+    if (!st.hasParent) showSetup(); else showLogin(st.familyName);
+  } catch (e) {
+    $('app').innerHTML = '<div class="empty"><span class="e">📡</span>連不上雲端，請檢查網路<br><br><button class="btn" onclick="boot()">再試一次</button></div>';
+  }
+}
+
+function logout(silent){
+  S.token = ''; S.D = null; S.ver = null; S.tab = null; S.sel = {};
+  localStorage.removeItem('hh_token'); clearInterval(pollTimer); closeModal();
+  $('tabs').innerHTML = ''; $('top').innerHTML = '';
+  if (!silent) toast('已登出');
+  boot();
+}
+
+/* ======== 登入 / 註冊 ======== */
+function plainTop(){ $('top').innerHTML = ''; $('tabs').innerHTML = ''; }
+
+function showLogin(family){
+  plainTop();
+  $('app').innerHTML =
+    '<div class="login-logo">🦸</div>' +
+    '<h2 class="center" style="font-weight:normal;margin:0">家事小英雄</h2>' +
+    '<p class="center muted">' + (family ? esc(family) + '・' : '') + '做家事、賺點數、換禮物！</p>' +
+    '<div class="card">' +
+      '<div class="field"><label>帳號</label><input class="inp" id="lgA" autocomplete="username" autocapitalize="off"></div>' +
+      '<div class="field"><label>密碼</label><input class="inp" id="lgP" type="password" autocomplete="current-password"></div>' +
+      '<button class="btn full" id="lgB" style="margin-top:14px">登入</button>' +
+    '</div>' +
+    '<p class="center"><button class="link" onclick="showRegister()">我是大人，要用邀請碼註冊</button></p>';
+  var go = async function(){
+    var b = $('lgB'); b.disabled = true;
+    try { var r = await api('login', { account: $('lgA').value, password: $('lgP').value }); afterLogin(r.token); }
+    catch (e) { b.disabled = false; }
+  };
+  $('lgB').onclick = go;
+  $('lgP').onkeydown = function(e){ if (e.key === 'Enter') go(); };
+}
+
+function showRegister(){
+  plainTop();
+  $('app').innerHTML =
+    '<div class="login-logo">👨‍👩‍👧‍👦</div><h2 class="center" style="font-weight:normal;margin:0">大人帳號註冊</h2>' +
+    '<p class="center muted">邀請碼在家長後台的「設定 → 大人帳號與邀請碼」</p>' +
+    '<div class="card">' +
+      '<div class="field"><label>邀請碼</label><input class="inp" id="rgC" inputmode="numeric"></div>' +
+      '<div class="field"><label>稱呼（例如：媽媽）</label><input class="inp" id="rgN"></div>' +
+      '<div class="field"><label>帳號（中英文數字都可以）</label><input class="inp" id="rgA" autocapitalize="off"></div>' +
+      '<div class="field"><label>密碼（至少 4 個字）</label><input class="inp" id="rgP" type="password"></div>' +
+      '<button class="btn full" id="rgB" style="margin-top:14px">註冊並登入</button>' +
+    '</div><p class="center"><button class="link" onclick="boot()">返回登入</button></p>';
+  $('rgB').onclick = async function(){
+    var b = this; b.disabled = true;
+    try { var r = await api('register', { inviteCode: $('rgC').value, name: $('rgN').value, account: $('rgA').value, password: $('rgP').value }); afterLogin(r.token); }
+    catch (e) { b.disabled = false; }
+  };
+}
+
+function showSetup(){
+  plainTop();
+  $('app').innerHTML =
+    '<div class="login-logo">🏠</div><h2 class="center" style="font-weight:normal;margin:0">歡迎使用家事小英雄</h2>' +
+    '<p class="center muted">第一次使用，請先建立家庭和大人帳號</p>' +
+    '<div class="card">' +
+      '<div class="field"><label>家庭名稱</label><input class="inp" id="stF" placeholder="例如：林家"></div>' +
+      '<div class="field"><label>你的稱呼</label><input class="inp" id="stN" placeholder="例如：爸爸"></div>' +
+      '<div class="field"><label>大人帳號</label><input class="inp" id="stA" autocapitalize="off"></div>' +
+      '<div class="field"><label>密碼（至少 4 個字）</label><input class="inp" id="stP" type="password"></div>' +
+      '<button class="btn full" id="stB" style="margin-top:14px">建立家庭</button>' +
+    '</div>';
+  $('stB').onclick = async function(){
+    var b = this; b.disabled = true;
+    try { var r = await api('setup', { familyName: $('stF').value, name: $('stN').value, account: $('stA').value, password: $('stP').value }); afterLogin(r.token, true); }
+    catch (e) { b.disabled = false; }
+  };
+}
+
+async function afterLogin(token, first){
+  S.token = token; localStorage.setItem('hh_token', token);
+  S.ver = null; S.tab = null;
+  await refresh(true); startPoll();
+  if (first) { S.tab = 'set'; render(); toast('家庭建立好了！先到「設定」新增小朋友'); }
+}
+
+/* ======== 主畫面 ======== */
+function render(){
+  if (!S.D) return;
+  if (S.D.me.role === 'kid') renderKid(); else renderParent();
+}
+
+function renderTop(title, sub){
+  var D = S.D;
+  $('top').innerHTML = '<div class="top"><div class="in">' +
+    '<div class="grow"><h1>' + title + '<span class="sync"></span></h1><div class="who">' + sub + '</div></div>' +
+    '<span class="mode">' + (D.mode === 'vacation' ? '🏖️ ' : '🏫 ') + modeName(D.mode) + '</span>' +
+    '</div></div>';
+}
+
+function renderTabs(list){
+  $('tabs').innerHTML = '<div class="tabs"><div class="in">' + list.map(function(t){
+    return '<button class="' + (S.tab === t.id ? 'on' : '') + '" onclick="goTab(\'' + t.id + '\')"><span class="i">' + t.i + '</span>' + t.n +
+      (t.b ? '<span class="badge">' + t.b + '</span>' : '') + '</button>';
+  }).join('') + '</div></div>';
+}
+function goTab(t){ S.tab = t; S.histKid = null; S.view = null; render(); window.scrollTo(0, 0); }
+
+/* ---------------- 小朋友 ---------------- */
+function renderKid(){
+  var D = S.D, me = D.me;
+  if (!S.tab) S.tab = 'today';
+  var bal = D.balances[me.id] || 0;
+  var pendPts = D.submissions.filter(function(s){ return s.status === 'pending'; }).reduce(function(a, s){ return a + s.points; }, 0);
+  renderTop(esc(me.emoji || '🙂') + ' ' + esc(me.name) + ' 的家事', fmtDate(D.today) + (D.familyName ? '・' + esc(D.familyName) : ''));
+  renderTabs([{ id: 'today', i: '✅', n: '今日任務' }, { id: 'gift', i: '🎁', n: '換禮物' }, { id: 'hist', i: '📒', n: '點數紀錄' }, { id: 'me', i: '⚙️', n: '我的' }]);
+  var h = '<div class="hero"><div class="big">' + esc(me.emoji || '⭐') + '</div><div class="grow"><div style="font-size:.95rem">我的點數</div>' +
+    '<div class="pts" style="font-size:2.4rem;line-height:1.1">' + bal + ' <span style="font-size:1rem">點</span></div>' +
+    (pendPts ? '<div style="font-size:.85rem">還有 ' + pendPts + ' 點等爸媽審核中</div>' : '') + '</div></div>';
+  if (S.tab === 'today') h += kidToday();
+  else if (S.tab === 'gift') h += kidGift(bal);
+  else if (S.tab === 'hist') h += ledgerList(D.ledger, false);
+  else h += kidMe();
+  $('app').innerHTML = h;
+}
+
+function kidToday(){
+  var D = S.D;
+  var todays = {}; D.submissions.forEach(function(s){ if (s.date === D.today) { if (!todays[s.taskId] || s.status !== 'rejected') todays[s.taskId] = s; } });
+  if (!D.tasks.length) return '<div class="card empty"><span class="e">🌈</span>今天（' + modeName(D.mode) + '）還沒有任務喔</div>';
+  var open = 0;
+  var h = '<div class="card"><h3>📋 今天的任務 <span class="chip">' + modeName(D.mode) + '</span></h3><div class="muted">做完的點一下打勾，最後按「送出」給爸媽審核</div>';
+  D.tasks.forEach(function(t){
+    var s = todays[t.id];
+    if (s && s.status !== 'rejected') {
+      var c = s.status === 'approved' ? '<span class="chip ok">✔ 已核准 +' + s.points + '</span>' : '<span class="chip wait">⏳ 等待審核</span>';
+      h += '<div class="task done"><div class="emo">' + esc(t.emoji || '⭐') + '</div><div class="grow"><div class="t">' + esc(t.title) + '</div><div class="muted">+' + t.points + ' 點</div></div>' + c + '</div>';
+    } else {
+      open++;
+      var on = S.sel[t.id];
+      h += '<div class="task tap ' + (on ? 'sel' : '') + '" onclick="toggleSel(\'' + t.id + '\')"><div class="emo">' + esc(t.emoji || '⭐') + '</div><div class="grow"><div class="t">' + esc(t.title) + '</div><div class="muted">+' + t.points + ' 點' +
+        (s && s.status === 'rejected' ? ' <span class="chip bad">被退回，可以重新登記' + (s.note ? '：' + esc(s.note) : '') + '</span>' : '') + '</div></div><div class="box">' + (on ? '✓' : '') + '</div></div>';
+    }
+  });
+  h += '</div>';
+  var n = Object.keys(S.sel).filter(function(k){ return S.sel[k]; }).length;
+  if (open) h += '<button class="btn ok full" id="subBtn" ' + (n ? '' : 'disabled') + ' onclick="kidSubmit(this)">送出今天的登記' + (n ? '（' + n + ' 項）' : '') + '</button>';
+  else h += '<div class="card center">🎉 今天的任務都登記完了，好棒！</div>';
+  return h;
+}
+function toggleSel(id){ S.sel[id] = !S.sel[id]; render(); }
+async function kidSubmit(btn){
+  var ids = Object.keys(S.sel).filter(function(k){ return S.sel[k]; });
+  if (!ids.length) return;
+  var r = await act('submit', { taskIds: ids }, null, btn);
+  if (r) { S.sel = {}; render(); celebrate('🌟'); toast('送出了！等爸媽審核後就會加點數'); }
+}
+
+function kidGift(bal){
+  var D = S.D;
+  var pend = D.redemptions.filter(function(x){ return x.status === 'pending'; });
+  var pendCost = pend.reduce(function(a, x){ return a + x.cost; }, 0);
+  var can = bal - pendCost;
+  var h = '';
+  if (pend.length) {
+    h += '<div class="card"><h3>⏳ 等爸媽同意的兌換</h3>';
+    pend.forEach(function(x){ h += '<div class="list-item"><div class="grow">' + esc(x.title) + ' <span class="muted">' + x.cost + ' 點</span></div><button class="btn ghost small" onclick="act(\'cancelRedeem\',{id:\'' + x.id + '\'},\'已取消\',this)">取消</button></div>'; });
+    h += '</div>';
+  }
+  h += '<div class="card"><h3>🎁 可以兌換的禮物</h3>';
+  if (!D.rewards.length) h += '<div class="empty">爸媽還沒有設定禮物</div>';
+  D.rewards.forEach(function(r){
+    var ok = can >= r.cost;
+    h += '<div class="task"><div class="emo">' + esc(r.emoji || '🎁') + '</div><div class="grow"><div class="t">' + esc(r.title) + '</div><div class="muted">' + r.cost + ' 點' + (ok ? '' : '・還差 ' + (r.cost - can) + ' 點') + '</div></div>' +
+      '<button class="btn small ' + (ok ? '' : 'ghost') + '" ' + (ok ? '' : 'disabled') + ' onclick="kidRedeem(\'' + r.id + '\',this)">申請兌換</button></div>';
+  });
+  h += '</div>';
+  var done = D.redemptions.filter(function(x){ return x.status !== 'pending'; });
+  if (done.length) {
+    h += '<div class="card"><h3>🧾 兌換紀錄</h3>';
+    done.slice().reverse().forEach(function(x){
+      var c = x.status === 'approved' ? '<span class="chip ok">已兌換</span>' : x.status === 'cancelled' ? '<span class="chip">已取消</span>' : '<span class="chip bad">沒有同意</span>';
+      h += '<div class="list-item"><div class="grow">' + esc(x.title) + '<div class="muted">' + esc(String(x.requestedAt).slice(5, 16)) + '</div></div>' + c + '</div>';
+    });
+    h += '</div>';
+  }
+  return h;
+}
+function kidRedeem(id, btn){
+  var r = S.D.rewards.filter(function(x){ return x.id === id; })[0];
+  confirmBox('要用 ' + r.cost + ' 點兌換「' + r.title + '」嗎？<br><span class="muted">送出後要等爸媽同意</span>', '申請兌換', async function(){
+    if (await act('requestRedeem', { rewardId: id }, '已送出申請，等爸媽同意')) celebrate('🎁');
+  });
+}
+
+function kidMe(){
+  return '<div class="card">' +
+    '<button class="menu-item" onclick="pwModal()"><span class="i">🔑</span><span class="grow">修改密碼</span>›</button>' +
+    '<button class="menu-item" onclick="installHelp()"><span class="i">📲</span><span class="grow">安裝到桌面</span>›</button>' +
+    '<button class="menu-item" onclick="logout()"><span class="i">🚪</span><span class="grow">登出（換人使用）</span>›</button>' +
+    '</div>';
+}
+
+/* ---------------- 點數紀錄（共用） ---------------- */
+function ledgerList(rows, canUndo){
+  var h = '<div class="card"><h3>📒 點數紀錄 <span class="muted">（最近 45 天）</span></h3>';
+  if (!rows.length) return h + '<div class="empty"><span class="e">📭</span>還沒有紀錄</div></div>';
+  var byDate = {};
+  rows.forEach(function(l){ (byDate[l.date] = byDate[l.date] || []).push(l); });
+  Object.keys(byDate).sort().reverse().forEach(function(d){
+    h += '<div class="sub-h">' + fmtDate(d) + '</div>';
+    byDate[d].slice().reverse().forEach(function(l){
+      var icon = l.type === 'task' ? '✅' : l.type === 'penalty' ? '⚠️' : l.type === 'redeem' ? '🎁' : '🌟';
+      h += '<div class="list-item"><span>' + icon + '</span><div class="grow">' + esc(l.title) + '<div class="muted">' + esc(l.by) + '</div></div>' +
+        '<b class="pts ' + (l.points >= 0 ? 'plus' : 'minus') + '">' + signed(l.points) + '</b>' +
+        (canUndo ? '<button class="btn ghost small" onclick="undoLedger(\'' + l.id + '\')">撤銷</button>' : '') + '</div>';
+    });
+  });
+  return h + '</div>';
+}
+function undoLedger(id){
+  var l = S.D.ledger.filter(function(x){ return x.id === id; })[0];
+  var extra = l.type === 'task' ? '<br><span class="muted">這筆會回到「待審核」</span>' : '';
+  confirmBox('確定要撤銷「' + esc(l.title) + '」（' + signed(l.points) + ' 點）嗎？' + extra, '撤銷', function(){ return act('undoLedger', { id: id }, '已撤銷'); }, true);
+}
+
+/* ---------------- 大人後台 ---------------- */
+function renderParent(){
+  var D = S.D;
+  if (!S.tab) S.tab = 'review';
+  var pend = D.submissions.filter(function(s){ return s.status === 'pending'; });
+  var pendR = D.redemptions.filter(function(x){ return x.status === 'pending'; });
+  renderTop('🛠️ 家長後台', esc(D.me.name) + '・' + fmtDate(D.today) + (D.familyName ? '・' + esc(D.familyName) : ''));
+  renderTabs([
+    { id: 'review', i: '📝', n: '審核', b: pend.length },
+    { id: 'pen', i: '⚖️', n: '加扣分' },
+    { id: 'pts', i: '💰', n: '點數兌換', b: pendR.length },
+    { id: 'tasks', i: '📋', n: '任務' },
+    { id: 'set', i: '⚙️', n: '設定' }
+  ]);
+  var h = '';
+  if (S.tab === 'review') h = pReview(pend);
+  else if (S.tab === 'pen') h = pPenalty();
+  else if (S.tab === 'pts') h = pPoints(pendR);
+  else if (S.tab === 'tasks') h = pTasks();
+  else h = pSettings();
+  $('app').innerHTML = h;
+}
+
+function noKids(){ return '<div class="card empty"><span class="e">👶</span>還沒有小朋友帳號<br><br><button class="btn" onclick="kidModal()">新增小朋友</button></div>'; }
+
+function pReview(pend){
+  var D = S.D;
+  if (!D.kids.length) return noKids();
+  var h = '';
+  if (!pend.length) h += '<div class="card empty"><span class="e">☕</span>目前沒有要審核的登記</div>';
+  D.kids.forEach(function(k){
+    var mine = pend.filter(function(s){ return s.kidId === k.id; });
+    if (!mine.length) return;
+    var total = mine.reduce(function(a, s){ return a + s.points; }, 0);
+    h += '<div class="card"><div class="row" style="margin-bottom:6px">' + av(k) + '<div class="grow"><b style="font-weight:normal;font-size:1.1rem">' + esc(k.name) + '</b><div class="muted">' + mine.length + ' 項・共 +' + total + ' 點</div></div>' +
+      '<button class="btn ok small" onclick="reviewAll(\'' + k.id + '\',this)">全部核准</button></div>';
+    var byDate = {};
+    mine.forEach(function(s){ (byDate[s.date] = byDate[s.date] || []).push(s); });
+    Object.keys(byDate).sort().forEach(function(d){
+      h += '<div class="sub-h">' + fmtDate(d) + (d === D.today ? '（今天）' : '') + '</div>';
+      byDate[d].forEach(function(s){
+        h += '<div class="list-item"><div class="grow">' + esc(s.title) + ' <span class="plus">+' + s.points + '</span><div class="muted">' + esc(String(s.submittedAt).slice(11, 16)) + ' 送出</div></div>' +
+          '<button class="btn bad small" onclick="rejectOne(\'' + s.id + '\')">退回</button>' +
+          '<button class="btn ok small" onclick="act(\'review\',{ids:[\'' + s.id + '\'],decision:\'approved\'},\'已核准\',this)">核准</button></div>';
+      });
+    });
+    h += '</div>';
+  });
+  var recent = D.submissions.filter(function(s){ return s.status !== 'pending' && s.date >= addDaysStr(D.today, -2); });
+  if (recent.length) {
+    h += '<div class="card"><h3>🕘 最近審核過的</h3>';
+    recent.slice().reverse().slice(0, 30).forEach(function(s){
+      var k = kidById(s.kidId);
+      h += '<div class="list-item">' + av(k, 30) + '<div class="grow">' + esc(s.title) + '<div class="muted">' + fmtDate(s.date) + '・' + esc(s.reviewer) + '</div></div>' +
+        (s.status === 'approved' ? '<span class="chip ok">核准 +' + s.points + '</span>' : '<span class="chip bad">退回</span>') + '</div>';
+    });
+    h += '</div>';
+  }
+  return h;
+}
+function addDaysStr(d, n){ var p = d.split('-'); var x = new Date(p[0], p[1]-1, Number(p[2]) + n); return x.getFullYear() + '-' + String(x.getMonth()+1).padStart(2,'0') + '-' + String(x.getDate()).padStart(2,'0'); }
+function reviewAll(kidId, btn){
+  var ids = S.D.submissions.filter(function(s){ return s.status === 'pending' && s.kidId === kidId; }).map(function(s){ return s.id; });
+  act('review', { ids: ids, decision: 'approved' }, '全部核准了', btn);
+}
+function rejectOne(id){
+  var s = S.D.submissions.filter(function(x){ return x.id === id; })[0];
+  openModal('<h2>退回「' + esc(s.title) + '」</h2><div class="field"><label>退回原因（可不填，小朋友看得到）</label><input class="inp" id="rjN" placeholder="例如：還沒做完喔"></div>' +
+    '<div class="row"><button class="btn ghost grow" onclick="closeModal()">取消</button><button class="btn bad grow" id="rjB">退回</button></div>');
+  $('rjB').onclick = async function(){ if (await act('review', { ids: [id], decision: 'rejected', note: $('rjN').value }, '已退回', this)) closeModal(); };
+}
+
+/* 加扣分 */
+function pPenalty(){
+  var D = S.D;
+  if (!D.kids.length) return noKids();
+  var h = '<div class="card"><h3>① 選小朋友（可多選）</h3><div class="wrapflex">';
+  D.kids.forEach(function(k){
+    h += '<button class="pick ' + (S.penKids[k.id] ? 'on' : '') + '" onclick="S.penKids[\'' + k.id + '\']=!S.penKids[\'' + k.id + '\'];render()">' + esc(k.emoji) + ' ' + esc(k.name) + '</button>';
+  });
+  h += '</div></div><div class="card"><h3>② 點選扣分項目 <span class="muted">（直接扣分，不用審核）</span></h3>';
+  if (!D.penalties.length) h += '<div class="empty">還沒有扣分項目，可以到「設定 → 扣分項目」新增</div>';
+  D.penalties.forEach(function(p){
+    h += '<div class="task tap" onclick="doPenalty(\'' + p.id + '\')"><div class="emo">' + esc(p.emoji || '⚠️') + '</div><div class="grow"><div class="t">' + esc(p.title) + '</div></div><b class="minus pts">-' + p.points + '</b></div>';
+  });
+  h += '<div class="row" style="margin-top:10px"><button class="btn ghost grow" onclick="customPoints(-1)">✏️ 自訂扣分</button><button class="btn ok grow" onclick="customPoints(1)">🌟 額外加分</button></div></div>';
+  var recent = D.ledger.filter(function(l){ return l.type === 'penalty' || l.type === 'bonus'; }).slice(-15).reverse();
+  if (recent.length) {
+    h += '<div class="card"><h3>🕘 最近的加扣分</h3>';
+    recent.forEach(function(l){
+      var k = kidById(l.kidId);
+      h += '<div class="list-item">' + av(k, 30) + '<div class="grow">' + esc(l.title) + '<div class="muted">' + fmtDate(l.date) + '・' + esc(l.by) + '</div></div><b class="pts ' + (l.points >= 0 ? 'plus' : 'minus') + '">' + signed(l.points) + '</b>' +
+        '<button class="btn ghost small" onclick="undoLedger(\'' + l.id + '\')">撤銷</button></div>';
+    });
+    h += '</div>';
+  }
+  return h;
+}
+function selectedPenKids(){ return S.D.kids.filter(function(k){ return S.penKids[k.id]; }); }
+function doPenalty(pid){
+  var ks = selectedPenKids();
+  if (!ks.length) { toast('請先選小朋友', true); return; }
+  var p = S.D.penalties.filter(function(x){ return x.id === pid; })[0];
+  openModal('<h2>' + esc(p.emoji || '⚠️') + ' ' + esc(p.title) + '　<span class="minus">-' + p.points + '</span></h2>' +
+    '<p>扣分對象：' + ks.map(function(k){ return esc(k.name); }).join('、') + '</p>' +
+    '<div class="field"><label>補充說明（可不填）</label><input class="inp" id="pnN"></div>' +
+    '<div class="row"><button class="btn ghost grow" onclick="closeModal()">取消</button><button class="btn bad grow" id="pnB">確定扣分</button></div>');
+  $('pnB').onclick = async function(){
+    if (await act('penalty', { kidIds: ks.map(function(k){ return k.id; }), penaltyId: pid, note: $('pnN').value }, '已扣分', this)) { closeModal(); S.penKids = {}; render(); }
+  };
+}
+function customPoints(sign){
+  var ks = selectedPenKids();
+  if (!ks.length) { toast('請先選小朋友', true); return; }
+  openModal('<h2>' + (sign < 0 ? '✏️ 自訂扣分' : '🌟 額外加分') + '</h2><p>對象：' + ks.map(function(k){ return esc(k.name); }).join('、') + '</p>' +
+    '<div class="field"><label>原因</label><input class="inp" id="cpT" placeholder="' + (sign < 0 ? '例如：忘記寫功課' : '例如：主動幫忙') + '"></div>' +
+    '<div class="field"><label>點數</label><input class="inp" id="cpP" type="number" inputmode="numeric" min="1" value="1"></div>' +
+    '<div class="row"><button class="btn ghost grow" onclick="closeModal()">取消</button><button class="btn ' + (sign < 0 ? 'bad' : 'ok') + ' grow" id="cpB">確定</button></div>');
+  $('cpB').onclick = async function(){
+    var n = Math.abs(Number($('cpP').value) || 0);
+    if (!n) { toast('請輸入點數', true); return; }
+    if (await act('penalty', { kidIds: ks.map(function(k){ return k.id; }), title: $('cpT').value, points: sign * n }, sign < 0 ? '已扣分' : '已加分', this)) { closeModal(); S.penKids = {}; render(); }
+  };
+}
+
+/* 點數與兌換 */
+function pPoints(pendR){
+  var D = S.D;
+  if (!D.kids.length) return noKids();
+  if (S.histKid) {
+    var k = kidById(S.histKid);
+    return '<button class="btn ghost small" onclick="S.histKid=null;render()">‹ 返回</button>' +
+      '<div class="card row">' + av(k, 52) + '<div class="grow"><div style="font-size:1.2rem">' + esc(k.name) + '</div><div class="muted">目前點數</div></div><div class="pts" style="font-size:2rem">' + (D.balances[k.id] || 0) + '</div></div>' +
+      ledgerList(D.ledger.filter(function(l){ return l.kidId === k.id; }), true);
+  }
+  var h = '';
+  if (pendR.length) {
+    h += '<div class="card"><h3>🎁 兌換申請</h3>';
+    pendR.forEach(function(x){
+      var k = kidById(x.kidId);
+      h += '<div class="list-item">' + av(k, 34) + '<div class="grow">' + esc(k.name) + '：' + esc(x.title) + '<div class="muted">' + x.cost + ' 點・現有 ' + (D.balances[x.kidId] || 0) + ' 點</div></div>' +
+        '<button class="btn bad small" onclick="act(\'decideRedeem\',{id:\'' + x.id + '\',decision:\'rejected\'},\'已拒絕\',this)">不同意</button>' +
+        '<button class="btn ok small" onclick="act(\'decideRedeem\',{id:\'' + x.id + '\',decision:\'approved\'},\'已兌換，扣除點數\',this)">同意</button></div>';
+    });
+    h += '</div>';
+  }
+  h += '<div class="card"><h3>💰 小朋友點數 <span class="muted">（點名字看紀錄）</span></h3>';
+  D.kids.forEach(function(k){
+    var pp = D.submissions.filter(function(s){ return s.kidId === k.id && s.status === 'pending'; }).reduce(function(a, s){ return a + s.points; }, 0);
+    h += '<div class="kidcard" style="cursor:pointer" onclick="S.histKid=\'' + k.id + '\';render();scrollTo(0,0)">' + av(k) + '<div class="grow"><div style="font-size:1.1rem">' + esc(k.name) + '</div>' +
+      (pp ? '<div class="muted">待審 +' + pp + '</div>' : '') + '</div><div class="pts" style="font-size:1.7rem">' + (D.balances[k.id] || 0) + '</div>' +
+      '<button class="btn small" onclick="event.stopPropagation();directRedeemModal(\'' + k.id + '\')">兌換</button></div>';
+  });
+  h += '</div>';
+  var done = D.redemptions.filter(function(x){ return x.status === 'approved'; }).slice(-10).reverse();
+  if (done.length) {
+    h += '<div class="card"><h3>🧾 最近兌換</h3>';
+    done.forEach(function(x){ h += '<div class="list-item">' + av(kidById(x.kidId), 30) + '<div class="grow">' + esc(x.title) + '<div class="muted">' + esc(String(x.decidedAt).slice(5, 16)) + '・' + esc(x.by) + '</div></div><b class="minus pts">-' + x.cost + '</b></div>'; });
+    h += '</div>';
+  }
+  return h;
+}
+function directRedeemModal(kidId){
+  var D = S.D, k = kidById(kidId), bal = D.balances[kidId] || 0;
+  var h = '<h2>幫 ' + esc(k.name) + ' 兌換禮物</h2><p class="muted">目前 ' + bal + ' 點</p>';
+  if (!D.rewards.length) h += '<div class="empty">還沒有禮物，請到「設定 → 禮物」新增</div>';
+  D.rewards.forEach(function(r){
+    var ok = bal >= r.cost;
+    h += '<div class="task"><div class="emo">' + esc(r.emoji || '🎁') + '</div><div class="grow"><div class="t">' + esc(r.title) + '</div><div class="muted">' + r.cost + ' 點</div></div>' +
+      '<button class="btn small" ' + (ok ? '' : 'disabled') + ' onclick="drGo(\'' + kidId + '\',\'' + r.id + '\',this)">兌換</button></div>';
+  });
+  h += '<button class="btn ghost full" style="margin-top:10px" onclick="closeModal()">關閉</button>';
+  openModal(h);
+}
+async function drGo(kidId, rid, btn){ if (await act('directRedeem', { kidId: kidId, rewardId: rid }, '已兌換', btn)) closeModal(); }
+
+/* 任務 */
+function pTasks(){
+  var D = S.D;
+  if (!D.kids.length) return noKids();
+  var h = '<div class="card"><div class="seg">' +
+    '<button class="' + (S.taskPeriod === 'school' ? 'on' : '') + '" onclick="S.taskPeriod=\'school\';render()">🏫 上課期間</button>' +
+    '<button class="' + (S.taskPeriod === 'vacation' ? 'on' : '') + '" onclick="S.taskPeriod=\'vacation\';render()">🏖️ 寒暑假</button></div>' +
+    '<div class="wrapflex" style="margin-top:10px"><button class="pick ' + (S.taskKid === 'ALL' ? 'on' : '') + '" onclick="S.taskKid=\'ALL\';render()">全部小孩</button>' +
+    D.kids.map(function(k){ return '<button class="pick ' + (S.taskKid === k.id ? 'on' : '') + '" onclick="S.taskKid=\'' + k.id + '\';render()">' + esc(k.emoji) + ' ' + esc(k.name) + '</button>'; }).join('') + '</div></div>';
+  var list = D.tasks.filter(function(t){
+    var okP = t.period === 'both' || t.period === S.taskPeriod;
+    var ids = String(t.kidIds);
+    var okK = S.taskKid === 'ALL' || ids === 'ALL' || ids.split(',').indexOf(S.taskKid) >= 0;
+    return okP && okK;
+  });
+  h += '<div class="card"><h3>📋 ' + (S.taskPeriod === 'school' ? '上課期間' : '寒暑假') + '的任務' + (D.mode === S.taskPeriod ? ' <span class="chip ok">目前使用中</span>' : '') + '</h3>';
+  if (!list.length) h += '<div class="empty"><span class="e">📝</span>還沒有任務，按下面新增</div>';
+  list.forEach(function(t){
+    h += '<div class="task tap" onclick="taskModal(\'' + t.id + '\')"><div class="emo">' + esc(t.emoji || '⭐') + '</div><div class="grow"><div class="t">' + esc(t.title) + ' <span class="plus">+' + t.points + '</span></div>' +
+      '<div class="muted">' + kidNames(t.kidIds) + '・' + periodName(t.period) + '</div></div><span class="muted">編輯 ›</span></div>';
+  });
+  h += '<button class="btn full" style="margin-top:8px" onclick="taskModal()">＋ 新增任務</button></div>';
+  return h;
+}
+function kidNames(ids){
+  if (!ids || ids === 'ALL') return '全部小孩';
+  return String(ids).split(',').map(function(i){ return kidById(i).name; }).join('、');
+}
+function emojiPicker(id, cur){
+  return '<div class="emogrid" id="' + id + '">' + EMOJIS.map(function(e){ return '<button type="button" class="' + (e === cur ? 'on' : '') + '" data-e="' + e + '">' + e + '</button>'; }).join('') + '</div>';
+}
+function bindEmoji(id, setter){
+  $(id).onclick = function(ev){ var b = ev.target.closest('button'); if (!b) return; [].forEach.call(this.children, function(c){ c.classList.remove('on'); }); b.classList.add('on'); setter(b.dataset.e); };
+}
+function taskModal(id){
+  var D = S.D;
+  var t = id ? D.tasks.filter(function(x){ return x.id === id; })[0] : { title: '', points: 1, period: S.taskPeriod, kidIds: S.taskKid, emoji: '⭐' };
+  var st = { emoji: t.emoji || '⭐', period: t.period, all: t.kidIds === 'ALL', kids: {} };
+  if (!st.all) String(t.kidIds).split(',').forEach(function(k){ st.kids[k] = 1; });
+  function kidsHtml(){
+    return '<button type="button" class="pick ' + (st.all ? 'on' : '') + '" data-k="ALL">全部小孩</button>' +
+      D.kids.map(function(k){ return '<button type="button" class="pick ' + (!st.all && st.kids[k.id] ? 'on' : '') + '" data-k="' + k.id + '">' + esc(k.emoji) + ' ' + esc(k.name) + '</button>'; }).join('');
+  }
+  function perHtml(){
+    return ['school', 'vacation', 'both'].map(function(p){ return '<button type="button" class="' + (st.period === p ? 'on' : '') + '" data-p="' + p + '">' + (p === 'school' ? '🏫 上課期間' : p === 'vacation' ? '🏖️ 寒暑假' : '📅 都要做') + '</button>'; }).join('');
+  }
+  openModal('<h2>' + (id ? '編輯任務' : '新增任務') + '</h2>' +
+    '<div class="field"><label>任務名稱</label><input class="inp" id="tkT" value="' + esc(t.title) + '" placeholder="例如：倒垃圾"></div>' +
+    '<div class="field"><label>完成可得幾點</label><input class="inp" id="tkP" type="number" inputmode="numeric" min="1" value="' + t.points + '"></div>' +
+    '<div class="field"><label>什麼時候要做</label><div class="seg" id="tkPer">' + perHtml() + '</div></div>' +
+    '<div class="field"><label>哪些小孩要做</label><div class="wrapflex" id="tkK">' + kidsHtml() + '</div></div>' +
+    '<div class="field"><label>圖示</label>' + emojiPicker('tkE', st.emoji) + '</div>' +
+    '<div class="row" style="margin-top:14px">' + (id ? '<button class="btn bad" id="tkD">刪除</button>' : '') +
+    '<button class="btn ghost grow" onclick="closeModal()">取消</button><button class="btn ok grow" id="tkS">儲存</button></div>');
+  bindEmoji('tkE', function(e){ st.emoji = e; });
+  $('tkPer').onclick = function(ev){ var b = ev.target.closest('button'); if (!b) return; st.period = b.dataset.p; this.innerHTML = perHtml(); };
+  $('tkK').onclick = function(ev){
+    var b = ev.target.closest('button'); if (!b) return;
+    var k = b.dataset.k;
+    if (k === 'ALL') { st.all = true; st.kids = {}; }
+    else { if (st.all) { st.all = false; st.kids = {}; } st.kids[k] = !st.kids[k]; if (!Object.keys(st.kids).some(function(x){ return st.kids[x]; })) st.all = true; }
+    this.innerHTML = kidsHtml();
+  };
+  $('tkS').onclick = async function(){
+    var kidIds = st.all ? 'ALL' : Object.keys(st.kids).filter(function(x){ return st.kids[x]; }).join(',');
+    var pts = Math.abs(Number($('tkP').value) || 0);
+    if (!pts) { toast('請輸入點數', true); return; }
+    var item = { id: id || '', title: $('tkT').value, points: pts, period: st.period, kidIds: kidIds, emoji: st.emoji };
+    if (await act('saveTask', { item: item }, '已儲存', this)) closeModal();
+  };
+  if (id) $('tkD').onclick = function(){ confirmBox('確定刪除任務「' + esc(t.title) + '」？', '刪除', function(){ return act('deleteTask', { id: id }, '已刪除'); }, true); };
+}
+
+/* 設定 */
+function pSettings(){
+  var D = S.D;
+  var view = S.view;
+  if (view === 'kids') return backBtn() + pKids();
+  if (view === 'pens') return backBtn() + pItems('penalties', '⚠️ 扣分項目', '扣');
+  if (view === 'gifts') return backBtn() + pItems('rewards', '🎁 禮物', '需要');
+  if (view === 'mode') return backBtn() + pMode();
+  if (view === 'parents') return backBtn() + pParents();
+  return '<div class="card"><div class="sub-h" style="margin-top:0">目前模式</div>' +
+    '<button class="menu-item" onclick="S.view=\'mode\';render()"><span class="i">' + (D.mode === 'vacation' ? '🏖️' : '🏫') + '</span><span class="grow">寒暑假／開學日切換<div class="muted">目前：' + modeName(D.mode) + (D.modeOverride === 'auto' ? '（依日期自動）' : '（手動固定）') + '</div></span>›</button>' +
+    '<div class="sub-h">管理</div>' +
+    '<button class="menu-item" onclick="S.view=\'kids\';render()"><span class="i">👧</span><span class="grow">小朋友帳號<div class="muted">' + D.kids.length + ' 位</div></span>›</button>' +
+    '<button class="menu-item" onclick="S.view=\'pens\';render()"><span class="i">⚠️</span><span class="grow">扣分項目<div class="muted">' + D.penalties.length + ' 項</div></span>›</button>' +
+    '<button class="menu-item" onclick="S.view=\'gifts\';render()"><span class="i">🎁</span><span class="grow">禮物<div class="muted">' + D.rewards.length + ' 項</div></span>›</button>' +
+    '<button class="menu-item" onclick="S.view=\'parents\';render()"><span class="i">👨‍👩‍👧</span><span class="grow">大人帳號與邀請碼</span>›</button>' +
+    '<div class="sub-h">其他</div>' +
+    '<button class="menu-item" onclick="familyModal()"><span class="i">🏠</span><span class="grow">家庭名稱<div class="muted">' + esc(D.familyName || '未設定') + '</div></span>›</button>' +
+    '<button class="menu-item" onclick="pwModal()"><span class="i">🔑</span><span class="grow">修改我的密碼</span>›</button>' +
+    '<button class="menu-item" onclick="installHelp()"><span class="i">📲</span><span class="grow">安裝到桌面</span>›</button>' +
+    '<button class="menu-item" onclick="logout()"><span class="i">🚪</span><span class="grow">登出</span>›</button></div>';
+}
+function backBtn(){ return '<button class="btn ghost small" onclick="S.view=null;render()">‹ 返回設定</button>'; }
+
+function pMode(){
+  var D = S.D;
+  var h = '<div class="card"><h3>📅 目前模式：' + modeName(D.mode) + '</h3><div class="seg" id="mdSeg">' +
+    [['auto', '🗓️ 依日期自動'], ['school', '🏫 固定上課'], ['vacation', '🏖️ 固定寒暑假']].map(function(m){
+      return '<button class="' + (D.modeOverride === m[0] ? 'on' : '') + '" onclick="act(\'setMode\',{mode:\'' + m[0] + '\'},\'已切換\')">' + m[1] + '</button>';
+    }).join('') + '</div><p class="muted">建議用「依日期自動」：在下面設定好放假日和開學日，時間到了會自動換成寒暑假任務，開學日自動換回上課任務。</p></div>';
+  h += '<div class="card"><h3>🏖️ 寒暑假日期</h3>';
+  if (!D.vacations.length) h += '<div class="empty">還沒有設定</div>';
+  D.vacations.forEach(function(v){
+    var on = D.today >= v.start && D.today < v.end;
+    h += '<div class="list-item"><div class="grow">' + esc(v.name) + (on ? ' <span class="chip ok">進行中</span>' : '') + '<div class="muted">放假 ' + esc(v.start) + ' → 開學 ' + esc(v.end) + '</div></div>' +
+      '<button class="btn ghost small" onclick="vacModal(\'' + v.id + '\')">編輯</button></div>';
+  });
+  h += '<button class="btn full" style="margin-top:8px" onclick="vacModal()">＋ 新增寒假／暑假</button></div>';
+  return h;
+}
+function vacModal(id){
+  var v = id ? S.D.vacations.filter(function(x){ return x.id === id; })[0] : { name: '', start: '', end: '' };
+  openModal('<h2>' + (id ? '編輯' : '新增') + '假期</h2>' +
+    '<div class="field"><label>名稱</label><input class="inp" id="vN" value="' + esc(v.name) + '" placeholder="例如：2027 寒假"></div>' +
+    '<div class="field"><label>放假第一天</label><input class="inp" id="vS" type="date" value="' + esc(v.start) + '"></div>' +
+    '<div class="field"><label>開學日（這天起換回上課任務）</label><input class="inp" id="vE" type="date" value="' + esc(v.end) + '"></div>' +
+    '<div class="row">' + (id ? '<button class="btn bad" id="vD">刪除</button>' : '') + '<button class="btn ghost grow" onclick="closeModal()">取消</button><button class="btn ok grow" id="vB">儲存</button></div>');
+  $('vB').onclick = async function(){ if (await act('saveVacation', { item: { id: id || '', name: $('vN').value, start: $('vS').value, end: $('vE').value } }, '已儲存', this)) closeModal(); };
+  if (id) $('vD').onclick = function(){ confirmBox('確定刪除「' + esc(v.name) + '」？', '刪除', function(){ return act('deleteVacation', { id: id }, '已刪除'); }, true); };
+}
+
+function pKids(){
+  var D = S.D;
+  var h = '<div class="card"><h3>👧 小朋友帳號</h3>';
+  if (!D.kids.length) h += '<div class="empty">還沒有小朋友</div>';
+  D.kids.forEach(function(k){
+    h += '<div class="kidcard">' + av(k) + '<div class="grow"><div style="font-size:1.1rem">' + esc(k.name) + '</div><div class="muted">帳號：' + esc(k.account) + '</div></div><button class="btn ghost small" onclick="kidModal(\'' + k.id + '\')">編輯</button></div>';
+  });
+  h += '<button class="btn full" style="margin-top:8px" onclick="kidModal()">＋ 新增小朋友</button><p class="muted">小朋友用這裡設定的帳號密碼登入，只能登記自己的任務。</p></div>';
+  return h;
+}
+function kidModal(id){
+  var D = S.D;
+  var k = id ? D.kids.filter(function(x){ return x.id === id; })[0] : { name: '', account: '', color: COLORS[D.kids.length % COLORS.length], emoji: KID_EMO[D.kids.length % KID_EMO.length] };
+  var st = { color: k.color, emoji: k.emoji };
+  openModal('<h2>' + (id ? '編輯小朋友' : '新增小朋友') + '</h2>' +
+    '<div class="field"><label>名字</label><input class="inp" id="kN" value="' + esc(k.name) + '"></div>' +
+    '<div class="field"><label>登入帳號</label><input class="inp" id="kA" value="' + esc(k.account) + '" autocapitalize="off"></div>' +
+    '<div class="field"><label>' + (id ? '新密碼（不改就留空）' : '密碼（至少 4 個字）') + '</label><input class="inp" id="kP" type="text" autocomplete="off"></div>' +
+    '<div class="field"><label>代表動物</label><div class="emogrid" id="kE">' + KID_EMO.map(function(e){ return '<button type="button" class="' + (e === st.emoji ? 'on' : '') + '" data-e="' + e + '">' + e + '</button>'; }).join('') + '</div></div>' +
+    '<div class="field"><label>顏色</label><div class="colorrow" id="kC">' + COLORS.map(function(c){ return '<button type="button" class="' + (c === st.color ? 'on' : '') + '" data-c="' + c + '" style="background:' + c + '"></button>'; }).join('') + '</div></div>' +
+    '<div class="row" style="margin-top:14px">' + (id ? '<button class="btn bad" id="kD">刪除</button>' : '') + '<button class="btn ghost grow" onclick="closeModal()">取消</button><button class="btn ok grow" id="kS">儲存</button></div>');
+  bindEmoji('kE', function(e){ st.emoji = e; });
+  $('kC').onclick = function(ev){ var b = ev.target.closest('button'); if (!b) return; [].forEach.call(this.children, function(c){ c.classList.remove('on'); }); b.classList.add('on'); st.color = b.dataset.c; };
+  $('kS').onclick = async function(){
+    var kid = { id: id || '', name: $('kN').value, account: $('kA').value, password: $('kP').value, color: st.color, emoji: st.emoji };
+    if (await act('saveKid', { kid: kid }, '已儲存', this)) closeModal();
+  };
+  if (id) $('kD').onclick = function(){ confirmBox('確定刪除「' + esc(k.name) + '」的帳號？<br><span class="muted">刪除後無法登入，點數紀錄會保留在試算表裡</span>', '刪除', function(){ return act('deleteKid', { id: id }, '已刪除'); }, true); };
+}
+
+function pItems(key, title, verb){
+  var D = S.D, list = D[key], isPen = key === 'penalties';
+  var h = '<div class="card"><h3>' + title + '</h3>';
+  if (!list.length) h += '<div class="empty">還沒有項目</div>';
+  list.forEach(function(it){
+    var n = isPen ? it.points : it.cost;
+    h += '<div class="task tap" onclick="itemModal(\'' + key + '\',\'' + it.id + '\')"><div class="emo">' + esc(it.emoji || (isPen ? '⚠️' : '🎁')) + '</div><div class="grow"><div class="t">' + esc(it.title) + '</div><div class="muted">' + verb + ' ' + n + ' 點</div></div><span class="muted">編輯 ›</span></div>';
+  });
+  h += '<button class="btn full" style="margin-top:8px" onclick="itemModal(\'' + key + '\')">＋ 新增</button></div>';
+  return h;
+}
+function itemModal(key, id){
+  var isPen = key === 'penalties';
+  var it = id ? S.D[key].filter(function(x){ return x.id === id; })[0] : { title: '', points: 1, cost: 10, emoji: isPen ? '⚠️' : '🎁' };
+  var st = { emoji: it.emoji };
+  openModal('<h2>' + (id ? '編輯' : '新增') + (isPen ? '扣分項目' : '禮物') + '</h2>' +
+    '<div class="field"><label>名稱</label><input class="inp" id="iT" value="' + esc(it.title) + '"></div>' +
+    '<div class="field"><label>' + (isPen ? '扣幾點' : '需要幾點') + '</label><input class="inp" id="iP" type="number" inputmode="numeric" min="1" value="' + (isPen ? it.points : it.cost) + '"></div>' +
+    '<div class="field"><label>圖示</label>' + emojiPicker('iE', st.emoji) + '</div>' +
+    '<div class="row" style="margin-top:14px">' + (id ? '<button class="btn bad" id="iD">刪除</button>' : '') + '<button class="btn ghost grow" onclick="closeModal()">取消</button><button class="btn ok grow" id="iS">儲存</button></div>');
+  bindEmoji('iE', function(e){ st.emoji = e; });
+  $('iS').onclick = async function(){
+    var n = Math.abs(Number($('iP').value) || 0);
+    if (!n) { toast('請輸入點數', true); return; }
+    var item = { id: id || '', title: $('iT').value, emoji: st.emoji };
+    item[isPen ? 'points' : 'cost'] = n;
+    if (await act(isPen ? 'savePenalty' : 'saveReward', { item: item }, '已儲存', this)) closeModal();
+  };
+  if (id) $('iD').onclick = function(){ confirmBox('確定刪除「' + esc(it.title) + '」？', '刪除', function(){ return act(isPen ? 'deletePenalty' : 'deleteReward', { id: id }, '已刪除'); }, true); };
+}
+
+function pParents(){
+  var D = S.D;
+  var h = '<div class="card"><h3>👨‍👩‍👧 大人帳號</h3>';
+  D.parents.forEach(function(p){
+    h += '<div class="list-item"><span style="font-size:1.4rem">🧑</span><div class="grow">' + esc(p.name) + (p.id === D.me.id ? ' <span class="chip blue">我</span>' : '') + '<div class="muted">帳號：' + esc(p.account) + '</div></div>' +
+      (p.id !== D.me.id ? '<button class="btn ghost small" onclick="delParent(\'' + p.id + '\')">刪除</button>' : '') + '</div>';
+  });
+  h += '</div><div class="card"><h3>🎟️ 大人邀請碼</h3><div class="center pts" style="font-size:2.2rem;letter-spacing:6px;margin:6px 0">' + esc(D.inviteCode) + '</div>' +
+    '<p class="muted">另一位大人（例如媽媽）打開 App，按「我是大人，要用邀請碼註冊」，輸入這組邀請碼就能建立自己的帳號，一起審核和管理。</p>' +
+    '<button class="btn ghost full" onclick="confirmBox(\'換一組新的邀請碼？舊的就不能用了\',\'更換\',function(){return act(\'resetInvite\',{},\'已更換\')})">更換邀請碼</button></div>';
+  return h;
+}
+function delParent(id){
+  var p = S.D.parents.filter(function(x){ return x.id === id; })[0];
+  confirmBox('確定刪除大人帳號「' + esc(p.name) + '」？', '刪除', function(){ return act('deleteParent', { id: id }, '已刪除'); }, true);
+}
+function familyModal(){
+  openModal('<h2>家庭名稱</h2><div class="field"><input class="inp" id="fN" value="' + esc(S.D.familyName) + '"></div>' +
+    '<div class="row"><button class="btn ghost grow" onclick="closeModal()">取消</button><button class="btn ok grow" id="fB">儲存</button></div>');
+  $('fB').onclick = async function(){ if (await act('setSettings', { familyName: $('fN').value }, '已儲存', this)) closeModal(); };
+}
+
+/* ---------------- 共用視窗 ---------------- */
+function openModal(html){
+  $('modal').innerHTML = '<div class="mask" id="mask"><div class="sheet">' + html + '</div></div>';
+  $('mask').onclick = function(e){ if (e.target === this) closeModal(); };
+}
+function closeModal(){ $('modal').innerHTML = ''; }
+function confirmBox(msg, okText, fn, danger){
+  openModal('<h2 style="line-height:1.6">' + msg + '</h2><div class="row"><button class="btn ghost grow" onclick="closeModal()">取消</button><button class="btn ' + (danger ? 'bad' : 'ok') + ' grow" id="cfB">' + okText + '</button></div>');
+  $('cfB').onclick = async function(){ var r = await fn.call(this); if (r !== false) closeModal(); };
+}
+function pwModal(){
+  openModal('<h2>修改密碼</h2><div class="field"><label>舊密碼</label><input class="inp" id="pwO" type="password"></div><div class="field"><label>新密碼（至少 4 個字）</label><input class="inp" id="pwN" type="password"></div>' +
+    '<div class="row"><button class="btn ghost grow" onclick="closeModal()">取消</button><button class="btn ok grow" id="pwB">儲存</button></div>');
+  $('pwB').onclick = async function(){ if (await act('changePassword', { oldPassword: $('pwO').value, newPassword: $('pwN').value }, '密碼已修改', this)) closeModal(); };
+}
+
+/* ---------------- 安裝到桌面 ---------------- */
+var deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); deferredPrompt = e; });
+function installHelp(){
+  if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt.userChoice.then(function(){ deferredPrompt = null; }); return; }
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  openModal('<h2>📲 安裝到桌面</h2>' + (ios
+    ? '<p>iPhone／iPad：</p><ol><li>用 <b>Safari</b> 打開這個網頁</li><li>按下方的「分享」按鈕 <span style="font-size:1.2rem">⎋</span></li><li>選「加入主畫面」</li><li>按「新增」</li></ol>'
+    : '<p>Android（Chrome）：按右上角「⋮」→「安裝應用程式」或「加到主畫面」</p><p>電腦（Chrome／Edge）：按網址列右邊的「安裝」圖示 ⊕</p>') +
+    '<button class="btn full" onclick="closeModal()">知道了</button>');
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
+
+boot();
+</script>
+</body>
+</html>
