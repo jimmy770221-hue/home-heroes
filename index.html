@@ -316,6 +316,7 @@ function send(action, data, okMsg){
   return p.then(async function(r){
     S.pending--;
     if (r && r.data && S.pending === 0) { S.D = r.data; S.ver = r.data.ver; saveCache(r.data); render(); }
+    else if (r && !r.data) { S.ver = null; if (S.pending === 0) await refresh(true); }
     else if (!r) { S.ver = null; if (S.pending === 0) await refresh(true); }
     return r || false;
   });
