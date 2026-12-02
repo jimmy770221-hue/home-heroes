@@ -217,6 +217,8 @@ function setSync(cls){ var s = document.querySelector('.sync'); if (s) s.classNa
 function kidById(id){ var k = (S.D && S.D.kids || []).filter(function(x){ return x.id === id; })[0]; return k || { name: '（已刪除）', color: '#bbb', emoji: '❔' }; }
 function av(k, size){ size = size || 42; return '<div class="av" style="width:'+size+'px;height:'+size+'px;font-size:'+(size*0.55)+'px;background:'+esc(k.color || '#ffb36b')+'">'+esc(k.emoji || '🙂')+'</div>'; }
 function modeName(m){ return m === 'vacation' ? '寒暑假' : '上課期間'; }
+function dayName(d){ return d === 'holiday' ? '假日' : d === 'weekday' ? '平日' : '每天'; }
+function todayLabel(D){ return (D.mode === 'vacation' ? '寒暑假' : (D.semName || '上課期間')) + '・' + (D.dayType === 'holiday' ? '假日' : '平日') + (D.dayName ? '（' + D.dayName + '）' : ''); }
 function periodName(p){ return p === 'vacation' ? '寒暑假' : p === 'both' ? '都要做' : '上課期間'; }
 function fmtDate(d){ if (!d) return ''; var p = String(d).slice(0,10).split('-'); var w = '日一二三四五六'[new Date(p[0], p[1]-1, p[2]).getDay()]; return Number(p[1]) + '/' + Number(p[2]) + '（' + w + '）'; }
 function signed(n){ return (n > 0 ? '+' : '') + n; }
@@ -473,7 +475,7 @@ function renderTop(){
   var admin = S.page === 'admin';
   $('top').innerHTML = '<div class="top' + (admin ? ' admintop' : '') + '"><div class="in">' +
     (admin ? '<button class="iconbtn" onclick="goHome()">‹ 首頁</button>' : '') +
-    '<div class="grow"><h1>' + (admin ? '🛠️ 後台' : '🦸 ' + esc(D.familyName || '家事小英雄')) + '<span class="sync"></span></h1><div class="who">' + fmtDate(D.today) + '　<span class="mode">' + (D.mode === 'vacation' ? '🏖️ ' : '🏫 ') + modeName(D.mode) + '</span></div></div>' +
+    '<div class="grow"><h1>' + (admin ? '🛠️ 後台' : '🦸 ' + esc(D.familyName || '家事小英雄')) + '<span class="sync"></span></h1><div class="who">' + fmtDate(D.today) + '　<span class="mode">' + (D.mode === 'vacation' ? '🏖️ ' : '🏫 ') + esc(todayLabel(D)) + '</span></div></div>' +
     '<button class="menubtn" onclick="openMenu()" aria-label="選單">☰' + (b ? '<span class="dot">' + b + '</span>' : '') + '</button>' +
     '</div></div>';
 }
@@ -526,7 +528,7 @@ function kidTasks(k, mine, par, subs){
   var tasks = D.tasks.filter(function(t){ return ids.indexOf(t.id) >= 0; });
   var todays = {};
   subs.forEach(function(s){ if (s.date === D.today) { if (!todays[s.taskId] || s.status !== 'rejected') todays[s.taskId] = s; } });
-  var h = '<div class="card"><h3>📋 今天的任務 <span class="chip">' + modeName(D.mode) + '</span>' +
+  var h = '<div class="card"><h3>📋 今天的任務 <span class="chip">' + esc(k.status === 'home' ? '🏠 在家・假日任務' : todayLabel(D)) + '</span>' +
     (mine || par ? '<span class="muted" style="margin-left:auto">點一下打勾</span>' : '') + '</h3>';
   if (!tasks.length) return h + '<div class="empty"><span class="e">🌈</span>今天沒有任務' + (par ? '<br><br><button class="btn small" onclick="S.page=\'admin\';S.adm=\'tasks\';render()">去設定任務</button>' : '') + '</div></div>';
   var open = 0, done = 0, earned = 0;
@@ -825,22 +827,29 @@ async function drGo(kidId, rid, btn){ if (await act('directRedeem', { kidId: kid
 function pTasks(){
   var D = S.D;
   if (!D.kids.length) return noKids();
-  var h = '<div class="card"><div class="seg">' +
+  if (!S.taskDays) S.taskDays = D.dayType === 'holiday' ? 'holiday' : 'weekday';
+  var h = '<div class="card"><div class="muted" style="margin-bottom:8px">今天 ' + fmtDate(D.today) + '：<b style="font-weight:normal;color:var(--ink)">' + esc(todayLabel(D)) + '</b></div><div class="seg">' +
     '<button class="' + (S.taskPeriod === 'school' ? 'on' : '') + '" onclick="S.taskPeriod=\'school\';render()">🏫 上課期間</button>' +
     '<button class="' + (S.taskPeriod === 'vacation' ? 'on' : '') + '" onclick="S.taskPeriod=\'vacation\';render()">🏖️ 寒暑假</button></div>' +
+    '<div class="seg" style="margin-top:8px">' +
+    '<button class="' + (S.taskDays === 'weekday' ? 'on' : '') + '" onclick="S.taskDays=\'weekday\';render()">📘 平日（週一～五）</button>' +
+    '<button class="' + (S.taskDays === 'holiday' ? 'on' : '') + '" onclick="S.taskDays=\'holiday\';render()">🎈 假日（六日、國定假日）</button></div>' +
     '<div class="wrapflex" style="margin-top:10px"><button class="pick ' + (S.taskKid === 'ALL' ? 'on' : '') + '" onclick="S.taskKid=\'ALL\';render()">全部小孩</button>' +
     D.kids.map(function(k){ return '<button class="pick ' + (S.taskKid === k.id ? 'on' : '') + '" onclick="S.taskKid=\'' + k.id + '\';render()">' + esc(k.emoji) + ' ' + esc(k.name) + '</button>'; }).join('') + '</div></div>';
   var list = D.tasks.filter(function(t){
     var okP = t.period === 'both' || t.period === S.taskPeriod;
+    var dd = t.days || 'both';
+    var okD = dd === 'both' || dd === S.taskDays;
     var ids = String(t.kidIds);
     var okK = S.taskKid === 'ALL' || ids === 'ALL' || ids.split(',').indexOf(S.taskKid) >= 0;
-    return okP && okK;
+    return okP && okD && okK;
   });
-  h += '<div class="card"><h3>📋 ' + (S.taskPeriod === 'school' ? '上課期間' : '寒暑假') + '的任務' + (D.mode === S.taskPeriod ? ' <span class="chip ok">目前使用中</span>' : '') + '</h3>';
+  var using = D.mode === S.taskPeriod && D.dayType === S.taskDays;
+  h += '<div class="card"><h3>📋 ' + (S.taskPeriod === 'school' ? '上課期間' : '寒暑假') + '・' + dayName(S.taskDays) + '的任務' + (using ? ' <span class="chip ok">今天使用中</span>' : '') + '</h3>';
   if (!list.length) h += '<div class="empty"><span class="e">📝</span>還沒有任務，按下面新增</div>';
   list.forEach(function(t){
     h += '<div class="task tap" onclick="taskModal(\'' + t.id + '\')"><div class="emo">' + esc(t.emoji || '⭐') + '</div><div class="grow"><div class="t">' + esc(t.title) + ' <span class="plus">+' + t.points + '</span></div>' +
-      '<div class="muted">' + kidNames(t.kidIds) + '・' + periodName(t.period) + '</div></div><span class="muted">編輯 ›</span></div>';
+      '<div class="muted">' + kidNames(t.kidIds) + '・' + periodName(t.period) + '・' + dayName(t.days || 'both') + '</div></div><span class="muted">編輯 ›</span></div>';
   });
   h += '<button class="btn full" style="margin-top:8px" onclick="taskModal()">＋ 新增任務</button></div>';
   return h;
@@ -857,8 +866,8 @@ function bindEmoji(id, setter){
 }
 function taskModal(id){
   var D = S.D;
-  var t = id ? D.tasks.filter(function(x){ return x.id === id; })[0] : { title: '', points: 1, period: S.taskPeriod, kidIds: S.taskKid, emoji: '⭐' };
-  var st = { emoji: t.emoji || '⭐', period: t.period, all: t.kidIds === 'ALL', kids: {} };
+  var t = id ? D.tasks.filter(function(x){ return x.id === id; })[0] : { title: '', points: 1, period: S.taskPeriod, days: S.taskDays || 'both', kidIds: S.taskKid, emoji: '⭐' };
+  var st = { emoji: t.emoji || '⭐', period: t.period, days: t.days || 'both', all: t.kidIds === 'ALL', kids: {} };
   if (!st.all) String(t.kidIds).split(',').forEach(function(k){ st.kids[k] = 1; });
   function kidsHtml(){
     return '<button type="button" class="pick ' + (st.all ? 'on' : '') + '" data-k="ALL">全部小孩</button>' +
@@ -867,16 +876,21 @@ function taskModal(id){
   function perHtml(){
     return ['school', 'vacation', 'both'].map(function(p){ return '<button type="button" class="' + (st.period === p ? 'on' : '') + '" data-p="' + p + '">' + (p === 'school' ? '🏫 上課期間' : p === 'vacation' ? '🏖️ 寒暑假' : '📅 都要做') + '</button>'; }).join('');
   }
+  function dayHtml(){
+    return ['weekday', 'holiday', 'both'].map(function(p){ return '<button type="button" class="' + (st.days === p ? 'on' : '') + '" data-d="' + p + '">' + (p === 'weekday' ? '📘 平日' : p === 'holiday' ? '🎈 假日' : '📅 每天') + '</button>'; }).join('');
+  }
   openModal('<h2>' + (id ? '編輯任務' : '新增任務') + '</h2>' +
     '<div class="field"><label>任務名稱</label><input class="inp" id="tkT" value="' + esc(t.title) + '" placeholder="例如：倒垃圾"></div>' +
     '<div class="field"><label>完成可得幾點</label><input class="inp" id="tkP" type="number" inputmode="numeric" min="1" value="' + t.points + '"></div>' +
-    '<div class="field"><label>什麼時候要做</label><div class="seg" id="tkPer">' + perHtml() + '</div></div>' +
+    '<div class="field"><label>哪個期間要做</label><div class="seg" id="tkPer">' + perHtml() + '</div></div>' +
+    '<div class="field"><label>平日還是假日要做</label><div class="seg" id="tkDay">' + dayHtml() + '</div></div>' +
     '<div class="field"><label>哪些小孩要做</label><div class="wrapflex" id="tkK">' + kidsHtml() + '</div></div>' +
     '<div class="field"><label>圖示</label>' + emojiPicker('tkE', st.emoji) + '</div>' +
     '<div class="row" style="margin-top:14px">' + (id ? '<button class="btn bad" id="tkD">刪除</button>' : '') +
     '<button class="btn ghost grow" onclick="closeModal()">取消</button><button class="btn ok grow" id="tkS">儲存</button></div>');
   bindEmoji('tkE', function(e){ st.emoji = e; });
   $('tkPer').onclick = function(ev){ var b = ev.target.closest('button'); if (!b) return; st.period = b.dataset.p; this.innerHTML = perHtml(); };
+  $('tkDay').onclick = function(ev){ var b = ev.target.closest('button'); if (!b) return; st.days = b.dataset.d; this.innerHTML = dayHtml(); };
   $('tkK').onclick = function(ev){
     var b = ev.target.closest('button'); if (!b) return;
     var k = b.dataset.k;
@@ -888,7 +902,7 @@ function taskModal(id){
     var kidIds = st.all ? 'ALL' : Object.keys(st.kids).filter(function(x){ return st.kids[x]; }).join(',');
     var pts = Math.abs(Number($('tkP').value) || 0);
     if (!pts) { toast('請輸入點數', true); return; }
-    var item = { id: id || '', title: $('tkT').value, points: pts, period: st.period, kidIds: kidIds, emoji: st.emoji };
+    var item = { id: id || '', title: $('tkT').value, points: pts, period: st.period, days: st.days, kidIds: kidIds, emoji: st.emoji };
     if (await act('saveTask', { item: item }, '已儲存', this)) closeModal();
   };
   if (id) $('tkD').onclick = function(){ confirmBox('確定刪除任務「' + esc(t.title) + '」？', '刪除', function(){ return act('deleteTask', { id: id }, '已刪除'); }, true); };
@@ -924,19 +938,50 @@ function backBtn(){ return '<button class="btn ghost small" style="margin-top:12
 
 function pMode(){
   var D = S.D;
-  var h = '<div class="card"><h3>📅 目前模式：' + modeName(D.mode) + '</h3><div class="seg" id="mdSeg">' +
-    [['auto', '🗓️ 依日期自動'], ['school', '🏫 固定上課'], ['vacation', '🏖️ 固定寒暑假']].map(function(m){
-      return '<button class="' + (D.modeOverride === m[0] ? 'on' : '') + '" onclick="act(\'setMode\',{mode:\'' + m[0] + '\'},\'已切換\')">' + m[1] + '</button>';
-    }).join('') + '</div><p class="muted">建議用「依日期自動」：在下面設定好放假日和開學日，時間到了會自動換成寒暑假任務，開學日自動換回上課任務。</p></div>';
-  h += '<div class="card"><h3>🏖️ 寒暑假日期</h3>';
-  if (!D.vacations.length) h += '<div class="empty">還沒有設定</div>';
-  D.vacations.forEach(function(v){
-    var on = D.today >= v.start && D.today < v.end;
-    h += '<div class="list-item"><div class="grow">' + esc(v.name) + (on ? ' <span class="chip ok">進行中</span>' : '') + '<div class="muted">放假 ' + esc(v.start) + ' → 開學 ' + esc(v.end) + '</div></div>' +
-      '<button class="btn ghost small" onclick="vacModal(\'' + v.id + '\')">編輯</button></div>';
+  var h = '<div class="card"><h3>📆 學期設定 <span class="muted">（學期以外自動算寒暑假）</span></h3>';
+  var sems = D.semesters || [];
+  if (!sems.length) h += '<div class="empty">還沒有設定學期<br><span class="muted">例如：上學期 2026/9/1 ～ 2027/1/21</span></div>';
+  sems.forEach(function(v){
+    var on = D.today >= v.start && D.today <= v.end;
+    h += '<div class="list-item"><span>🏫</span><div class="grow">' + esc(v.name) + (on ? ' <span class="chip ok">進行中</span>' : '') + '<div class="muted">' + esc(v.start) + ' ～ ' + esc(v.end) + '</div></div>' +
+      '<button class="btn ghost small" onclick="semModal(\'' + v.id + '\')">編輯</button></div>';
   });
-  h += '<button class="btn full" style="margin-top:8px" onclick="vacModal()">＋ 新增寒假／暑假</button></div>';
+  h += '<button class="btn full" style="margin-top:8px" onclick="semModal()">＋ 新增學期</button>' +
+    '<div class="sub-h">切換方式</div><div class="seg">' +
+    [['auto', '🗓️ 依學期自動'], ['school', '🏫 固定上課'], ['vacation', '🏖️ 固定寒暑假']].map(function(m){
+      return '<button class="' + (D.modeOverride === m[0] ? 'on' : '') + '" onclick="act(\'setMode\',{mode:\'' + m[0] + '\'},\'已切換\')">' + m[1] + '</button>';
+    }).join('') + '</div></div>';
+  // 國定假日（只列今天以後）
+  var hol = (D.holidays || []).filter(function(x){ return x.date >= D.today; });
+  h += '<div class="card"><h3>🎌 國定假日 <span class="muted">（這些日子算假日）</span></h3>';
+  if (!hol.length) h += '<div class="empty">沒有之後的國定假日</div>';
+  hol.slice(0, S.holAll ? 999 : 12).forEach(function(x){
+    h += '<div class="list-item"><span>' + (x.type === 'work' ? '💼' : '🎌') + '</span><div class="grow">' + fmtDate(x.date) + ' ' + esc(x.name) + (x.type === 'work' ? ' <span class="chip">補班，算平日</span>' : '') + '<div class="muted">' + esc(x.date) + '</div></div>' +
+      '<button class="btn ghost small" onclick="confirmBox(\'刪除 ' + esc(x.date) + ' ' + esc(x.name) + '？\',\'刪除\',function(){return act(\'deleteHoliday\',{id:\'' + x.id + '\'},\'已刪除\')},true)">刪除</button></div>';
+  });
+  if (hol.length > 12 && !S.holAll) h += '<button class="link" onclick="S.holAll=true;render()">顯示全部 ' + hol.length + ' 天 ›</button>';
+  h += '<button class="btn full" style="margin-top:8px" onclick="holModal()">＋ 新增假日／補班日</button><p class="muted">已預先放入 2026、2027 年政府公告的國定假日與補假。</p></div>';
   return h;
+}
+function semModal(id){
+  var v = id ? S.D.semesters.filter(function(x){ return x.id === id; })[0] : { name: '', start: '', end: '' };
+  openModal('<h2>' + (id ? '編輯' : '新增') + '學期</h2>' +
+    '<div class="field"><label>名稱</label><input class="inp" id="smN" value="' + esc(v.name) + '" placeholder="例如：上學期、下學期"></div>' +
+    '<div class="field"><label>開學日</label><input class="inp" id="smS" type="date" value="' + esc(v.start) + '"></div>' +
+    '<div class="field"><label>最後一天（休業式）</label><input class="inp" id="smE" type="date" value="' + esc(v.end) + '"></div>' +
+    '<div class="row">' + (id ? '<button class="btn bad" id="smD">刪除</button>' : '') + '<button class="btn ghost grow" onclick="closeModal()">取消</button><button class="btn ok grow" id="smB">儲存</button></div>');
+  $('smB').onclick = async function(){ if (await act('saveSemester', { item: { id: id || '', name: $('smN').value, start: $('smS').value, end: $('smE').value } }, '已儲存', this)) closeModal(); };
+  if (id) $('smD').onclick = function(){ confirmBox('確定刪除「' + esc(v.name) + '」？', '刪除', function(){ return act('deleteSemester', { id: id }, '已刪除'); }, true); };
+}
+function holModal(){
+  var type = 'off';
+  openModal('<h2>新增假日／補班日</h2>' +
+    '<div class="field"><label>日期</label><input class="inp" id="hdD" type="date"></div>' +
+    '<div class="field"><label>名稱</label><input class="inp" id="hdN" placeholder="例如：颱風假、校慶補假"></div>' +
+    '<div class="field"><label>種類</label><div class="seg" id="hdT"><button type="button" class="on" data-t="off">🎌 放假（算假日）</button><button type="button" data-t="work">💼 補班（算平日）</button></div></div>' +
+    '<div class="row"><button class="btn ghost grow" onclick="closeModal()">取消</button><button class="btn ok grow" id="hdB">儲存</button></div>');
+  $('hdT').onclick = function(ev){ var b = ev.target.closest('button'); if (!b) return; type = b.dataset.t; [].forEach.call(this.children, function(c){ c.classList.toggle('on', c === b); }); };
+  $('hdB').onclick = async function(){ if (await act('saveHoliday', { item: { date: $('hdD').value, name: $('hdN').value, type: type } }, '已儲存', this)) closeModal(); };
 }
 function vacModal(id){
   var v = id ? S.D.vacations.filter(function(x){ return x.id === id; })[0] : { name: '', start: '', end: '' };
@@ -954,7 +999,7 @@ function pKids(){
   var h = '<div class="card"><h3>👧 小朋友帳號</h3>';
   if (!D.kids.length) h += '<div class="empty">還沒有小朋友</div>';
   D.kids.forEach(function(k){
-    h += '<div class="kidcard">' + av(k) + '<div class="grow"><div style="font-size:1.1rem">' + esc(k.name) + '</div><div class="muted">帳號：' + esc(k.account) + '</div></div><button class="btn ghost small" onclick="kidModal(\'' + k.id + '\')">編輯</button></div>';
+    h += '<div class="kidcard">' + av(k) + '<div class="grow"><div style="font-size:1.1rem">' + esc(k.name) + '</div><div class="muted">帳號：' + esc(k.account) + '・' + (k.status === 'home' ? '🏠 在家' : '🎒 在學') + '</div></div><button class="btn ghost small" onclick="kidModal(\'' + k.id + '\')">編輯</button></div>';
   });
   h += '<button class="btn full" style="margin-top:8px" onclick="kidModal()">＋ 新增小朋友</button><p class="muted">小朋友用這裡設定的帳號密碼登入，只能登記自己的任務。</p></div>';
   return h;
@@ -962,18 +1007,20 @@ function pKids(){
 function kidModal(id){
   var D = S.D;
   var k = id ? D.kids.filter(function(x){ return x.id === id; })[0] : { name: '', account: '', color: COLORS[D.kids.length % COLORS.length], emoji: KID_EMO[D.kids.length % KID_EMO.length] };
-  var st = { color: k.color, emoji: k.emoji };
+  var st = { color: k.color, emoji: k.emoji, status: k.status === 'home' ? 'home' : 'school' };
   openModal('<h2>' + (id ? '編輯小朋友' : '新增小朋友') + '</h2>' +
     '<div class="field"><label>名字</label><input class="inp" id="kN" value="' + esc(k.name) + '"></div>' +
     '<div class="field"><label>登入帳號</label><input class="inp" id="kA" value="' + esc(k.account) + '" autocapitalize="off"></div>' +
     '<div class="field"><label>' + (id ? '新密碼（不改就留空）' : '密碼（至少 4 個字）') + '</label><input class="inp" id="kP" type="text" autocomplete="off"></div>' +
+    '<div class="field"><label>身分</label><div class="seg" id="kS2"><button type="button" class="' + (st.status === 'school' ? 'on' : '') + '" data-s="school">🎒 在學（分上課／寒暑假、平日／假日）</button><button type="button" class="' + (st.status === 'home' ? 'on' : '') + '" data-s="home">🏠 在家（全年都是假日任務）</button></div></div>' +
     '<div class="field"><label>代表動物</label><div class="emogrid" id="kE">' + KID_EMO.map(function(e){ return '<button type="button" class="' + (e === st.emoji ? 'on' : '') + '" data-e="' + e + '">' + e + '</button>'; }).join('') + '</div></div>' +
     '<div class="field"><label>顏色</label><div class="colorrow" id="kC">' + COLORS.map(function(c){ return '<button type="button" class="' + (c === st.color ? 'on' : '') + '" data-c="' + c + '" style="background:' + c + '"></button>'; }).join('') + '</div></div>' +
     '<div class="row" style="margin-top:14px">' + (id ? '<button class="btn bad" id="kD">刪除</button>' : '') + '<button class="btn ghost grow" onclick="closeModal()">取消</button><button class="btn ok grow" id="kS">儲存</button></div>');
   bindEmoji('kE', function(e){ st.emoji = e; });
+  $('kS2').onclick = function(ev){ var b = ev.target.closest('button'); if (!b) return; st.status = b.dataset.s; [].forEach.call(this.children, function(c){ c.classList.toggle('on', c === b); }); };
   $('kC').onclick = function(ev){ var b = ev.target.closest('button'); if (!b) return; [].forEach.call(this.children, function(c){ c.classList.remove('on'); }); b.classList.add('on'); st.color = b.dataset.c; };
   $('kS').onclick = async function(){
-    var kid = { id: id || '', name: $('kN').value, account: $('kA').value, password: $('kP').value, color: st.color, emoji: st.emoji };
+    var kid = { id: id || '', name: $('kN').value, account: $('kA').value, password: $('kP').value, color: st.color, emoji: st.emoji, status: st.status };
     if (await act('saveKid', { kid: kid }, '已儲存', this)) closeModal();
   };
   if (id) $('kD').onclick = function(){ confirmBox('確定刪除「' + esc(k.name) + '」的帳號？<br><span class="muted">刪除後無法登入，點數紀錄會保留在試算表裡</span>', '刪除', function(){ return act('deleteKid', { id: id }, '已刪除'); }, true); };

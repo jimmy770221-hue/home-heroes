@@ -2,20 +2,22 @@
  * 家事小英雄 後端（Google Apps Script）
  * 綁定在「家事小英雄_資料庫」試算表。部署為網頁應用程式：執行身分＝我、存取權＝任何人。
  */
-var VERSION = 'v6';
+var VERSION = 'v7';
 var TZ = 'Asia/Taipei';
 var SHEET_ID = '1gxRxD0pm9gcxui_Z0upFfw0IuaaBvWJsw_7n1rtuQgk'; // 家事小英雄_資料庫
 
 var TABLES = {
-  users:       { name: '帳號',     cols: ['id','role','name','account','pwHash','salt','color','emoji','order','active','createdAt'] },
-  tasks:       { name: '任務',     cols: ['id','kidIds','title','points','period','emoji','order','active'] },
+  users:       { name: '帳號',     cols: ['id','role','name','account','pwHash','salt','color','emoji','order','active','createdAt','status'] },
+  tasks:       { name: '任務',     cols: ['id','kidIds','title','points','period','emoji','order','active','days'] },
   penalties:   { name: '扣分項目', cols: ['id','title','points','emoji','order','active'] },
   rewards:     { name: '禮物',     cols: ['id','title','cost','emoji','order','active'] },
   submissions: { name: '登記',     cols: ['id','kidId','date','taskId','title','points','status','submittedAt','reviewedAt','reviewer','note'] },
   ledger:      { name: '點數紀錄', cols: ['id','kidId','date','type','title','points','by','at','refId'] },
   redemptions: { name: '兌換申請', cols: ['id','kidId','rewardId','title','cost','status','requestedAt','decidedAt','by'] },
   vacations:   { name: '寒暑假',   cols: ['id','name','start','end'] },
-  settings:    { name: '設定',     cols: ['key','value'] }
+  settings:    { name: '設定',     cols: ['key','value'] },
+  semesters:   { name: '學期',     cols: ['id','name','start','end'] },
+  holidays:    { name: '國定假日', cols: ['id','date','name','type'] }
 };
 
 /* ---------------- 入口 ---------------- */
@@ -44,7 +46,7 @@ var WRITE_ACTIONS = {
   setup:1, register:1, submit:1, requestRedeem:1, cancelRedeem:1, changePassword:1,
   review:1, penalty:1, saveTask:1, deleteTask:1, savePenalty:1, deletePenalty:1,
   saveReward:1, deleteReward:1, decideRedeem:1, directRedeem:1, saveKid:1, deleteKid:1,
-  saveVacation:1, deleteVacation:1, setMode:1, setSettings:1, undoLedger:1, resetInvite:1, deleteParent:1, approveUser:1, redeemFree:1
+  saveVacation:1, deleteVacation:1, setMode:1, setSettings:1, undoLedger:1, resetInvite:1, deleteParent:1, approveUser:1, redeemFree:1, saveSemester:1, deleteSemester:1, saveHoliday:1, deleteHoliday:1
 };
 
 function handle(req) {
@@ -71,7 +73,7 @@ function handle(req) {
         switch (a) {
           case 'review': r = review(me, req); break;
           case 'penalty': r = penalty(me, req); break;
-          case 'saveTask': r = saveItem('tasks', req.item, ['kidIds','title','points','period','emoji']); break;
+          case 'saveTask': r = saveItem('tasks', req.item, ['kidIds','title','points','period','emoji','days']); break;
           case 'deleteTask': r = deleteById('tasks', req.id); break;
           case 'savePenalty': r = saveItem('penalties', req.item, ['title','points','emoji']); break;
           case 'deletePenalty': r = deleteById('penalties', req.id); break;
@@ -80,6 +82,10 @@ function handle(req) {
           case 'decideRedeem': r = decideRedeem(me, req); break;
           case 'directRedeem': r = directRedeem(me, req); break;
           case 'redeemFree': r = redeemFree(me, req); break;
+          case 'saveSemester': r = saveSemester(req); break;
+          case 'deleteSemester': r = deleteById('semesters', req.id); break;
+          case 'saveHoliday': r = saveHoliday(req); break;
+          case 'deleteHoliday': r = deleteById('holidays', req.id); break;
           case 'saveKid': r = saveKid(me, req); break;
           case 'deleteKid': r = deleteKid(me, req); break;
           case 'saveVacation': r = saveVacation(req); break;
@@ -125,6 +131,13 @@ function ensureSheets() {
       sh.getRange(1, 1, Math.max(sh.getMaxRows(), 2), t.cols.length).setNumberFormat('@');
       sh.getRange(1, 1, 1, t.cols.length).setValues([t.cols]).setFontWeight('bold').setBackground('#fde68a');
       sh.setFrozenRows(1);
+      if (k === 'holidays') seedHolidays(sh);
+    } else {
+      var head = sh.getRange(1, 1, 1, t.cols.length).getValues()[0];
+      if (head.join('|') !== t.cols.join('|')) {
+        sh.getRange(1, 1, Math.max(sh.getMaxRows(), 2), t.cols.length).setNumberFormat('@');
+        sh.getRange(1, 1, 1, t.cols.length).setValues([t.cols]).setFontWeight('bold').setBackground('#fde68a');
+      }
     }
   }
   var def = book.getSheetByName('工作表1') || book.getSheetByName('Sheet1');
@@ -222,10 +235,81 @@ function bump() {
 function curVer() { return num(PropertiesService.getScriptProperties().getProperty('VER')); }
 function makeCode() { var s = ''; for (var i = 0; i < 6; i++) s += Math.floor(Math.random() * 10); return s; }
 
+/* ---------------- 學期／平假日 ---------------- */
+// 2026（115年）、2027（116年）政府行政機關辦公日曆表的放假日（含補假）
+var TW_HOLIDAYS = [
+  ['2026-01-01','開國紀念日'],
+  ['2026-02-14','春節'],['2026-02-15','春節'],['2026-02-16','除夕'],['2026-02-17','春節'],['2026-02-18','春節'],['2026-02-19','春節'],['2026-02-20','春節（補假）'],['2026-02-21','春節'],['2026-02-22','春節'],
+  ['2026-02-27','和平紀念日（補假）'],['2026-02-28','和平紀念日'],
+  ['2026-04-03','兒童節（補假）'],['2026-04-04','兒童節'],['2026-04-05','清明節'],['2026-04-06','清明節（補假）'],
+  ['2026-05-01','勞動節'],['2026-06-19','端午節'],
+  ['2026-09-25','中秋節'],['2026-09-28','教師節'],
+  ['2026-10-09','國慶日（補假）'],['2026-10-10','國慶日'],
+  ['2026-10-25','臺灣光復節'],['2026-10-26','臺灣光復節（補假）'],
+  ['2026-12-25','行憲紀念日'],
+  ['2027-01-01','開國紀念日'],
+  ['2027-02-04','春節'],['2027-02-05','除夕'],['2027-02-06','春節'],['2027-02-07','春節'],['2027-02-08','春節'],['2027-02-09','春節（補假）'],['2027-02-10','春節（補假）'],
+  ['2027-02-28','和平紀念日'],['2027-03-01','和平紀念日（補假）'],
+  ['2027-04-04','兒童節'],['2027-04-05','清明節'],['2027-04-06','兒童節（補假）'],
+  ['2027-04-30','勞動節（補假）'],['2027-05-01','勞動節'],
+  ['2027-06-09','端午節'],['2027-09-15','中秋節'],['2027-09-28','教師節'],
+  ['2027-10-10','國慶日'],['2027-10-11','國慶日（補假）'],
+  ['2027-10-25','臺灣光復節'],
+  ['2027-12-24','行憲紀念日（補假）'],['2027-12-25','行憲紀念日'],
+  ['2027-12-31','開國紀念日（補假）']
+];
+function seedHolidays(sh) {
+  var rows = TW_HOLIDAYS.map(function (h, i) { return ['h' + i + Date.now().toString(36), h[0], h[1], 'off']; });
+  var rng = sh.getRange(2, 1, rows.length, 4);
+  rng.setNumberFormat('@');
+  rng.setValues(rows);
+}
+function weekdayOf(date) { var p = String(date).split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay(); }
+function dayInfo(date) {
+  var h = readAll('holidays').filter(function (x) { return x.date === date; })[0];
+  if (h && h.type === 'work') return { type: 'weekday', name: h.name || '補班' };
+  if (h) return { type: 'holiday', name: h.name || '假日' };
+  var w = weekdayOf(date);
+  return { type: (w === 0 || w === 6) ? 'holiday' : 'weekday', name: '' };
+}
+function semesterOf(date) {
+  var list = readAll('semesters');
+  for (var i = 0; i < list.length; i++) if (list[i].start && list[i].end && date >= String(list[i].start) && date <= String(list[i].end)) return list[i];
+  return null;
+}
+function saveSemester(req) {
+  var v = req.item || {};
+  var re = /^\d{4}-\d{2}-\d{2}$/;
+  if (!re.test(String(v.start)) || !re.test(String(v.end))) throw new Error('請選擇開學日和最後一天');
+  if (v.end < v.start) throw new Error('最後一天要在開學日之後');
+  var name = String(v.name || '').trim() || '學期';
+  if (v.id) {
+    var o = findById('semesters', v.id);
+    if (!o) throw new Error('找不到資料');
+    o.name = name; o.start = v.start; o.end = v.end;
+    updateRow('semesters', o);
+  } else {
+    insertRows('semesters', [{ id: uid('m'), name: name, start: v.start, end: v.end }]);
+  }
+  setSetting('modeOverride', 'auto');
+  return { ok: true };
+}
+function saveHoliday(req) {
+  var v = req.item || {};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v.date))) throw new Error('請選擇日期');
+  var name = String(v.name || '').trim() || '假日';
+  var type = v.type === 'work' ? 'work' : 'off';
+  var old = readAll('holidays').filter(function (x) { return x.date === v.date; })[0];
+  if (old) { old.name = name; old.type = type; updateRow('holidays', old); }
+  else insertRows('holidays', [{ id: uid('h'), date: v.date, name: name, type: type }]);
+  return { ok: true };
+}
+
 function modeFor(date) {
   var s = getSettings();
   var ov = s.modeOverride || 'auto';
   if (ov === 'school' || ov === 'vacation') return ov;
+  if (readAll('semesters').length) return semesterOf(date) ? 'school' : 'vacation';
   var vs = readAll('vacations');
   for (var i = 0; i < vs.length; i++) {
     if (vs[i].start && vs[i].end && date >= String(vs[i].start) && date < String(vs[i].end)) return 'vacation';
@@ -248,7 +332,7 @@ function sign(str) {
   return Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(str, secret())).replace(/=+$/, '');
 }
 function makeToken(u) {
-  var exp = Date.now() + 1000 * 60 * 60 * 24 * 60; // 60 天
+  var exp = Date.now() + 1000 * 60 * 60 * 24 * 365; // 一年
   var payload = u.id + '.' + exp;
   return payload + '.' + sign(payload);
 }
@@ -292,7 +376,7 @@ function newUser(role, info, extra) {
   var u = {
     id: uid(role === 'kid' ? 'k' : 'p'), role: role, name: info.name, account: info.account,
     pwHash: hashPw(info.password, salt), salt: salt, color: (extra && extra.color) || '', emoji: (extra && extra.emoji) || '',
-    order: (extra && extra.order) || String(Date.now()), active: (extra && extra.active) || '1', createdAt: nowStr()
+    order: (extra && extra.order) || String(Date.now()), active: (extra && extra.active) || '1', createdAt: nowStr(), status: (extra && extra.status) || (role === 'kid' ? 'school' : '')
   };
   insertRows('users', [u]);
   return u;
@@ -345,6 +429,7 @@ function approveUser(me, req) {
   u.active = '1';
   if (req.color != null) u.color = req.color;
   if (req.emoji != null) u.emoji = req.emoji;
+  if (u.role === 'kid') u.status = req.status === 'home' ? 'home' : 'school';
   u.order = String(Date.now());
   updateRow('users', u);
   return { ok: true };
@@ -372,7 +457,7 @@ function changePassword(me, req) {
 
 /* ---------------- 讀取 ---------------- */
 function publicUser(u) {
-  return { id: u.id, role: u.role, name: u.name, account: u.account, color: u.color, emoji: u.emoji, order: num(u.order) };
+  return { id: u.id, role: u.role, name: u.name, account: u.account, color: u.color, emoji: u.emoji, order: num(u.order), status: u.status === 'home' ? 'home' : 'school' };
 }
 
 function listActive(key) {
@@ -381,11 +466,15 @@ function listActive(key) {
     .sort(function (a, b) { return a.order - b.order; });
 }
 
-function taskFor(t, kidId, mode) {
+function taskFor(t, kidId, mode, dayType, home) {
+  // 在家的小孩：全年都是假日任務，不分上課期間或寒暑假
+  if (home) { mode = t.period; dayType = 'holiday'; }
   var ids = String(t.kidIds || 'ALL');
   var forKid = ids === 'ALL' || ids.split(',').indexOf(kidId) >= 0;
   var forMode = t.period === 'both' || t.period === mode;
-  return forKid && forMode;
+  var days = t.days || 'both';
+  var forDay = !dayType || days === 'both' || days === dayType;
+  return forKid && forMode && forDay;
 }
 
 function load(me, knownVer) {
@@ -406,6 +495,8 @@ function buildLoad(me, ver) {
   var s = getSettings();
   var d = today();
   var mode = modeFor(d);
+  var di = dayInfo(d);
+  var sem = semesterOf(d);
   var users = activeUsers().map(publicUser).sort(function (a, b) { return a.order - b.order; });
   var kids = users.filter(function (u) { return u.role === 'kid'; });
   var ledgerAll = readAll('ledger');
@@ -421,20 +512,22 @@ function buildLoad(me, ver) {
   var ledger = ledgerAll.filter(function (l) { return l.date >= since; }).map(mapL);
   var tasks = listActive('tasks');
   var base = {
-    ok: true, ver: ver, today: d, mode: mode, modeOverride: s.modeOverride || 'auto', familyName: s.familyName || '',
+    ok: true, ver: ver, today: d, mode: mode, dayType: di.type, dayName: di.name, semName: sem ? sem.name : '', modeOverride: s.modeOverride || 'auto', familyName: s.familyName || '',
     me: me ? publicUser(me) : { id: '', role: 'guest', name: '' }, kids: kids,
     hasParent: users.some(function (u) { return u.role === 'parent'; }), rewards: listActive('rewards'), penalties: listActive('penalties'), balances: balances
   };
   base.submissions = subs; base.redemptions = reds; base.ledger = ledger;
   base.taskSets = {};
-  kids.forEach(function (k) { base.taskSets[k.id] = tasks.filter(function (t) { return taskFor(t, k.id, mode); }).map(function (t) { return t.id; }); });
+  kids.forEach(function (k) { base.taskSets[k.id] = tasks.filter(function (t) { return taskFor(t, k.id, mode, di.type, k.status === 'home'); }).map(function (t) { return t.id; }); });
   if (me && me.role === 'parent') {
     base.parents = users.filter(function (u) { return u.role === 'parent'; });
     base.tasks = tasks;
     base.vacations = readAll('vacations').map(strip).sort(function (a, b) { return a.start < b.start ? -1 : 1; });
+    base.semesters = readAll('semesters').map(strip).sort(function (a, b) { return a.start < b.start ? -1 : 1; });
+    base.holidays = readAll('holidays').map(strip).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
     base.pendingUsers = readAll('users').filter(function (u) { return String(u.active) === 'P'; }).map(function (u) { var o = publicUser(u); o.createdAt = u.createdAt; return o; });
   } else {
-    base.tasks = tasks.filter(function (t) { return kids.some(function (k) { return taskFor(t, k.id, mode); }); });
+    base.tasks = tasks.filter(function (t) { return kids.some(function (k) { return taskFor(t, k.id, mode, di.type, k.status === 'home'); }); });
   }
   return base;
 }
@@ -450,7 +543,7 @@ function submit(me, req) {
   var mode = modeFor(d);
   var ids = (req.taskIds || []).map(String);
   if (!ids.length) throw new Error('請先勾選完成的任務');
-  var tasks = listActive('tasks').filter(function (t) { return taskFor(t, kidId, mode); });
+  var tasks = listActive('tasks').filter(function (t) { return taskFor(t, kidId, mode, dayInfo(d).type, kid.status === 'home'); });
   var existing = readAll('submissions').filter(function (x) { return x.kidId === kidId && x.date === d && x.status !== 'rejected'; });
   var done = {}; existing.forEach(function (x) { done[x.taskId] = 1; });
   var rows = [], led = [];
@@ -615,6 +708,7 @@ function saveKid(me, req) {
     }
     if (k.color != null) u.color = k.color;
     if (k.emoji != null) u.emoji = k.emoji;
+    if (k.status != null) u.status = k.status === 'home' ? 'home' : 'school';
     if (k.password) {
       if (String(k.password).length < 4) throw new Error('密碼至少 4 個字');
       u.salt = Utilities.getUuid(); u.pwHash = hashPw(String(k.password), u.salt);
@@ -623,7 +717,7 @@ function saveKid(me, req) {
     return { ok: true, id: u.id };
   }
   var info = checkNewAccount(k.name, k.account, k.password);
-  var nu = newUser('kid', info, { color: k.color, emoji: k.emoji });
+  var nu = newUser('kid', info, { color: k.color, emoji: k.emoji, status: k.status === 'home' ? 'home' : 'school' });
   return { ok: true, id: nu.id };
 }
 
