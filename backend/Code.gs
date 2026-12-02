@@ -2,7 +2,7 @@
  * 家事小英雄 後端（Google Apps Script）
  * 綁定在「家事小英雄_資料庫」試算表。部署為網頁應用程式：執行身分＝我、存取權＝任何人。
  */
-var VERSION = 'v1';
+var VERSION = 'v2';
 var TZ = 'Asia/Taipei';
 var SHEET_ID = '1gxRxD0pm9gcxui_Z0upFfw0IuaaBvWJsw_7n1rtuQgk'; // 家事小英雄_資料庫
 
@@ -44,7 +44,7 @@ var WRITE_ACTIONS = {
   setup:1, register:1, submit:1, requestRedeem:1, cancelRedeem:1, changePassword:1,
   review:1, penalty:1, saveTask:1, deleteTask:1, savePenalty:1, deletePenalty:1,
   saveReward:1, deleteReward:1, decideRedeem:1, directRedeem:1, saveKid:1, deleteKid:1,
-  saveVacation:1, deleteVacation:1, setMode:1, setSettings:1, undoLedger:1, resetInvite:1, deleteParent:1
+  saveVacation:1, deleteVacation:1, setMode:1, setSettings:1, undoLedger:1, resetInvite:1, deleteParent:1, approveUser:1
 };
 
 function handle(req) {
@@ -56,7 +56,7 @@ function handle(req) {
   if (WRITE_ACTIONS[a]) { lock = LockService.getScriptLock(); lock.waitLock(25000); }
   try {
     if (a === 'setup') return setupFamily(req);
-    if (a === 'register') return registerParent(req);
+    if (a === 'register') return applyAccount(req);
     var me = auth(req.token);
     var r;
     switch (a) {
@@ -87,6 +87,7 @@ function handle(req) {
           case 'undoLedger': r = undoLedger(me, req); break;
           case 'resetInvite': setSetting('inviteCode', makeCode()); r = { ok: true }; break;
           case 'deleteParent': r = deleteParent(me, req); break;
+          case 'approveUser': r = approveUser(me, req); break;
           default: throw new Error('未知的動作：' + a);
         }
     }
@@ -260,7 +261,7 @@ function parentOnly(me) { if (me.role !== 'parent') throw new Error('只有大�
 function activeUsers() { return readAll('users').filter(function (u) { return String(u.active) === '1'; }); }
 function accountTaken(account, exceptId) {
   var a = String(account).trim().toLowerCase();
-  return activeUsers().some(function (u) { return String(u.account).trim().toLowerCase() === a && u.id !== exceptId; });
+  return readAll('users').filter(function (u) { return String(u.active) === '1' || String(u.active) === 'P'; }).some(function (u) { return String(u.account).trim().toLowerCase() === a && u.id !== exceptId; });
 }
 
 function statusInfo() {
@@ -283,7 +284,7 @@ function newUser(role, info, extra) {
   var u = {
     id: uid(role === 'kid' ? 'k' : 'p'), role: role, name: info.name, account: info.account,
     pwHash: hashPw(info.password, salt), salt: salt, color: (extra && extra.color) || '', emoji: (extra && extra.emoji) || '',
-    order: (extra && extra.order) || String(Date.now()), active: '1', createdAt: nowStr()
+    order: (extra && extra.order) || String(Date.now()), active: (extra && extra.active) || '1', createdAt: nowStr()
   };
   insertRows('users', [u]);
   return u;
@@ -319,18 +320,35 @@ function seedDefaults() {
   }
 }
 
-function registerParent(req) {
-  var s = getSettings();
-  if (!s.inviteCode || String(req.inviteCode || '').trim() !== String(s.inviteCode)) throw new Error('邀請碼不正確');
+function applyAccount(req) {
+  if (!activeUsers().some(function (u) { return u.role === 'parent'; })) throw new Error('請先建立家庭');
+  var role = req.role === 'parent' ? 'parent' : 'kid';
   var info = checkNewAccount(req.name, req.account, req.password);
-  var u = newUser('parent', info);
+  newUser(role, info, { active: 'P', emoji: role === 'kid' ? '🙂' : '', color: '' });
   bump();
-  return { ok: true, token: makeToken(u) };
+  return { ok: true, pending: true };
+}
+
+function approveUser(me, req) {
+  var u = findById('users', req.id);
+  if (!u || String(u.active) !== 'P') throw new Error('這個申請已經處理過了');
+  if (req.decision === 'rejected') { deleteRowsOf('users', [u._row]); return { ok: true }; }
+  u.role = req.role === 'parent' ? 'parent' : 'kid';
+  u.active = '1';
+  if (req.color != null) u.color = req.color;
+  if (req.emoji != null) u.emoji = req.emoji;
+  u.order = String(Date.now());
+  updateRow('users', u);
+  return { ok: true };
 }
 
 function login(req) {
   var a = String(req.account || '').trim().toLowerCase();
   var u = activeUsers().filter(function (x) { return String(x.account).trim().toLowerCase() === a; })[0];
+  if (!u) {
+    var p = readAll('users').filter(function (x) { return String(x.active) === 'P' && String(x.account).trim().toLowerCase() === a; })[0];
+    if (p && hashPw(String(req.password || ''), p.salt) === p.pwHash) throw new Error('帳號還在等大人核准，核准後就能登入');
+  }
   if (!u || hashPw(String(req.password || ''), u.salt) !== u.pwHash) throw new Error('帳號或密碼不正確');
   return { ok: true, token: makeToken(u) };
 }
@@ -386,19 +404,16 @@ function load(me, knownVer) {
     ok: true, ver: ver, today: d, mode: mode, modeOverride: s.modeOverride || 'auto', familyName: s.familyName || '',
     me: publicUser(me), kids: kids, rewards: listActive('rewards'), penalties: listActive('penalties'), balances: balances
   };
+  base.submissions = subs; base.redemptions = reds; base.ledger = ledger;
+  base.taskSets = {};
+  kids.forEach(function (k) { base.taskSets[k.id] = tasks.filter(function (t) { return taskFor(t, k.id, mode); }).map(function (t) { return t.id; }); });
   if (me.role === 'parent') {
     base.parents = users.filter(function (u) { return u.role === 'parent'; });
     base.tasks = tasks;
     base.vacations = readAll('vacations').map(strip).sort(function (a, b) { return a.start < b.start ? -1 : 1; });
-    base.inviteCode = s.inviteCode || '';
-    base.submissions = subs; base.redemptions = reds; base.ledger = ledger;
+    base.pendingUsers = readAll('users').filter(function (u) { return String(u.active) === 'P'; }).map(function (u) { var o = publicUser(u); o.createdAt = u.createdAt; return o; });
   } else {
-    base.kids = kids.filter(function (k) { return k.id === me.id; });
-    base.balances = {}; base.balances[me.id] = balances[me.id] || 0;
-    base.tasks = tasks.filter(function (t) { return taskFor(t, me.id, mode); });
-    base.submissions = subs.filter(function (x) { return x.kidId === me.id; });
-    base.redemptions = reds.filter(function (x) { return x.kidId === me.id; });
-    base.ledger = ledger.filter(function (x) { return x.kidId === me.id; });
+    base.tasks = tasks.filter(function (t) { return kids.some(function (k) { return taskFor(t, k.id, mode); }); });
   }
   return base;
 }
