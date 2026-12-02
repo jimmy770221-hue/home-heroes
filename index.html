@@ -241,17 +241,84 @@ async function api(action, data, quiet){
 }
 
 /* 執行一個會修改資料的動作，完成後重新載入 */
+/* ---- 按下去畫面先變（之後雲端在背後儲存） ---- */
+function nowLocal(){ var d = new Date(), p = function(n){ return String(n).padStart(2, '0'); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); }
+function tmpId(){ return 'tmp' + Math.random().toString(36).slice(2, 9); }
+function addLed(D, kidId, type, title, points, refId){
+  D.ledger.push({ id: tmpId(), kidId: kidId, date: D.today, type: type, title: title, points: points, by: D.me.name, at: nowLocal(), refId: refId || '' });
+  D.balances[kidId] = (D.balances[kidId] || 0) + points;
+}
+var OPT = {
+  submit: function(D, d){
+    var par = D.me.role === 'parent', kidId = par ? d.kidId : D.me.id;
+    d.taskIds.forEach(function(id){
+      var t = D.tasks.filter(function(x){ return x.id === id; })[0]; if (!t) return;
+      var sid = tmpId();
+      D.submissions.push({ id: sid, kidId: kidId, date: D.today, taskId: id, title: t.title, points: t.points, status: par ? 'approved' : 'pending', submittedAt: nowLocal(), reviewer: par ? D.me.name : '', note: '' });
+      if (par) addLed(D, kidId, 'task', t.title, t.points, sid);
+    });
+  },
+  review: function(D, d){
+    d.ids.forEach(function(id){
+      var x = D.submissions.filter(function(s){ return s.id === id; })[0];
+      if (!x || x.status !== 'pending') return;
+      x.status = d.decision === 'rejected' ? 'rejected' : 'approved'; x.note = d.note || ''; x.reviewer = D.me.name; x.reviewedAt = nowLocal();
+      if (x.status === 'approved') addLed(D, x.kidId, 'task', x.title, x.points, x.id);
+    });
+  },
+  penalty: function(D, d){
+    var title, pts, type;
+    if (d.penaltyId) { var p = D.penalties.filter(function(x){ return x.id === d.penaltyId; })[0]; if (!p) return; title = p.title; pts = -Math.abs(p.points); type = 'penalty'; }
+    else { title = String(d.title || '').trim(); pts = Number(d.points); type = pts < 0 ? 'penalty' : 'bonus'; }
+    if (d.note) title += '（' + d.note + '）';
+    d.kidIds.forEach(function(k){ addLed(D, k, type, title, pts); });
+  },
+  redeemFree: function(D, d){
+    var xid = tmpId();
+    D.redemptions.push({ id: xid, kidId: d.kidId, rewardId: '', title: d.title, cost: d.points, status: 'approved', requestedAt: nowLocal(), decidedAt: nowLocal(), by: D.me.name });
+    addLed(D, d.kidId, 'redeem', '兌換：' + d.title, -d.points, xid);
+  },
+  undoLedger: function(D, d){
+    var i = -1; D.ledger.forEach(function(l, j){ if (l.id === d.id) i = j; });
+    if (i < 0) return;
+    var l = D.ledger[i]; D.ledger.splice(i, 1);
+    D.balances[l.kidId] = (D.balances[l.kidId] || 0) - l.points;
+    if (l.type === 'task') D.submissions.forEach(function(x){ if (x.id === l.refId) x.status = 'pending'; });
+    if (l.type === 'redeem') D.redemptions.forEach(function(x){ if (x.id === l.refId) x.status = 'rejected'; });
+  }
+};
+
+S.pending = 0;
+S.chain = Promise.resolve();
 async function act(action, data, okMsg, btn){
-  if (S.busy) return false;
-  S.busy = true;
-  var old; if (btn) { old = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>'; }
-  try {
-    var r = await api(action, data);
+  var opt = OPT[action];
+  if (opt && S.D) {
+    // 畫面立刻更新，雲端在背後排隊儲存
+    try { opt(S.D, data || {}); } catch (e) {}
+    render();
     if (okMsg) toast(okMsg);
-    await refresh(true);
-    return r || true;
-  } catch (e) { return false; }
-  finally { S.busy = false; if (btn && document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = old; } }
+    send(action, data, null);
+    return true;
+  }
+  if (btn && btn.disabled) return false;
+  var old; if (btn) { old = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>'; }
+  var r = await send(action, data, okMsg);
+  if (btn && document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = old; }
+  return r;
+}
+function send(action, data, okMsg){
+  S.pending++;
+  var p = S.chain.then(async function(){
+    try { var r = await api(action, data); if (okMsg) toast(okMsg); return r; }
+    catch (e) { return false; }
+  });
+  S.chain = p;
+  return p.then(async function(r){
+    S.pending--;
+    if (r && r.data && S.pending === 0) { S.D = r.data; S.ver = r.data.ver; saveCache(r.data); render(); }
+    else if (!r) { S.ver = null; if (S.pending === 0) await refresh(true); }
+    return r || false;
+  });
 }
 
 /* ======== 同步 ======== */
@@ -267,7 +334,7 @@ async function refresh(force){
 }
 function startPoll(){
   clearInterval(pollTimer);
-  pollTimer = setInterval(function(){ if (document.visibilityState === 'visible' && !S.busy) refresh(false); }, 5000);
+  pollTimer = setInterval(function(){ if (document.visibilityState === 'visible' && !S.pending) refresh(false); }, 5000);
 }
 document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') refresh(false); });
 
@@ -735,6 +802,8 @@ async function doRedeem(btn){
   var t = $('rdT').value.trim(), p = Math.abs(Number($('rdP').value) || 0);
   if (!t) { toast('請填入買了什麼', true); return; }
   if (!p) { toast('請填入用了多少點數', true); return; }
+  var have = S.D.balances[S.redKid] || 0;
+  if (have < p) { toast('點數不夠（目前只有 ' + have + ' 點）', true); return; }
   if (await act('redeemFree', { kidId: S.redKid, title: t, points: p }, '已登記兌換，扣除 ' + p + ' 點', btn)) { if ($('rdT')) { $('rdT').value = ''; $('rdP').value = ''; } }
 }
 function directRedeemModal(kidId){

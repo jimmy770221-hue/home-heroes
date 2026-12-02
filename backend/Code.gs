@@ -2,7 +2,7 @@
  * 家事小英雄 後端（Google Apps Script）
  * 綁定在「家事小英雄_資料庫」試算表。部署為網頁應用程式：執行身分＝我、存取權＝任何人。
  */
-var VERSION = 'v5';
+var VERSION = 'v6';
 var TZ = 'Asia/Taipei';
 var SHEET_ID = '1gxRxD0pm9gcxui_Z0upFfw0IuaaBvWJsw_7n1rtuQgk'; // 家事小英雄_資料庫
 
@@ -94,7 +94,10 @@ function handle(req) {
         }
     }
     bump();
-    return r || { ok: true };
+    r = r || { ok: true };
+    _cache = {};
+    try { r.data = load(me, null); } catch (e) {}
+    return r;
   } finally {
     if (lock) lock.releaseLock();
   }
@@ -111,6 +114,8 @@ function ss() {
 var _ensured = false;
 function ensureSheets() {
   if (_ensured) return;
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('SHEETS_OK') === VERSION) { _ensured = true; return; }
   var book = ss();
   for (var k in TABLES) {
     var t = TABLES[k];
@@ -124,6 +129,7 @@ function ensureSheets() {
   }
   var def = book.getSheetByName('工作表1') || book.getSheetByName('Sheet1');
   if (def && book.getSheets().length > 1 && def.getLastRow() === 0) book.deleteSheet(def);
+  props.setProperty('SHEETS_OK', VERSION);
   _ensured = true;
 }
 
@@ -385,6 +391,18 @@ function taskFor(t, kidId, mode) {
 function load(me, knownVer) {
   var ver = VERSION + ':' + curVer();
   if (knownVer != null && String(knownVer) === ver) return { ok: true, same: true, ver: ver };
+  var scope = me && me.role === 'parent' ? 'P' : 'G';
+  var key = 'L:' + ver + ':' + scope + ':' + today();
+  var cache = CacheService.getScriptCache();
+  var hit = null;
+  try { hit = cache.get(key); } catch (e) {}
+  var base = hit ? JSON.parse(hit) : buildLoad(me, ver);
+  if (!hit) { try { cache.put(key, JSON.stringify(base), 600); } catch (e) {} }
+  base.me = me ? publicUser(me) : { id: '', role: 'guest', name: '' };
+  return base;
+}
+
+function buildLoad(me, ver) {
   var s = getSettings();
   var d = today();
   var mode = modeFor(d);
