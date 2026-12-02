@@ -176,6 +176,7 @@ body{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 .menu-who{display:flex;align-items:center;gap:12px;padding:6px 4px 12px;border-bottom:1px dashed var(--line);margin-bottom:6px;font-size:1.15rem}
 .menu-who .mw-i{font-size:2.2rem}
 .adminnav .ktab.on{--kc:#5b6475}
+@media(max-width:500px){.adminnav .ktab .kn{font-size:.78rem;white-space:normal;overflow:visible;line-height:1.15;word-break:break-all;max-width:2.4em}.adminnav .ktab .ke{font-size:1.25rem}.adminnav .ktab{justify-content:flex-start}}
 </style>
 </head>
 <body>
@@ -452,7 +453,7 @@ function kidTasks(k, mine, par, subs){
   subs.forEach(function(s){ if (s.date === D.today) { if (!todays[s.taskId] || s.status !== 'rejected') todays[s.taskId] = s; } });
   var h = '<div class="card"><h3>📋 今天的任務 <span class="chip">' + modeName(D.mode) + '</span>' +
     (mine || par ? '<span class="muted" style="margin-left:auto">點一下打勾</span>' : '') + '</h3>';
-  if (!tasks.length) return h + '<div class="empty"><span class="e">🌈</span>今天沒有任務' + (par ? '<br><br><button class="btn small" onclick="S.page=\'admin\';S.adm=\'more\';S.view=\'tasks\';render()">去設定任務</button>' : '') + '</div></div>';
+  if (!tasks.length) return h + '<div class="empty"><span class="e">🌈</span>今天沒有任務' + (par ? '<br><br><button class="btn small" onclick="S.page=\'admin\';S.adm=\'tasks\';render()">去設定任務</button>' : '') + '</div></div>';
   var open = 0, done = 0, earned = 0;
   tasks.forEach(function(t){
     var s = todays[t.id];
@@ -560,10 +561,10 @@ function undoLedger(id){
 /* ---------------- 後台（獨立版面，限大人） ---------------- */
 function renderAdminNav(){
   var D = S.D;
-  if (!S.adm || ['review', 'pen', 'pts', 'acct', 'more'].indexOf(S.adm) < 0) S.adm = 'review';
+  if (!S.adm || ['review', 'tasks', 'pen', 'pts', 'acct', 'pw', 'inst'].indexOf(S.adm) < 0) S.adm = 'review';
   var pend = D.submissions.filter(function(s){ return s.status === 'pending'; }).length;
   var pendR = D.redemptions.filter(function(x){ return x.status === 'pending'; }).length;
-  var items = [['review', '📝', '審核', pend], ['pen', '⚖️', '加扣分', 0], ['pts', '🎁', '兌換', pendR], ['acct', '👥', '帳號', (D.pendingUsers || []).length], ['more', '⚙️', '其他設定', 0]];
+  var items = [['review', '📝', '審核', pend], ['tasks', '📋', '任務', 0], ['pen', '⚖️', '加扣分', 0], ['pts', '🎁', '兌換', pendR], ['acct', '👥', '帳號管理', (D.pendingUsers || []).length], ['pw', '🔑', '修改密碼', 0], ['inst', '📲', '安裝桌面', 0]];
   $('tabs').innerHTML = '<div class="ktabs adminnav"><div class="in">' + items.map(function(it){
     return '<button class="ktab ' + (S.adm === it[0] ? 'on' : '') + '" onclick="S.adm=\'' + it[0] + '\';S.histKid=null;S.view=null;render();scrollTo(0,0)"><span class="ke">' + it[1] + '</span><span class="kn">' + it[2] + '</span>' + (it[3] ? '<span class="badge">' + it[3] + '</span>' : '') + '</button>';
   }).join('') + '</div></div>';
@@ -573,10 +574,33 @@ function renderAdmin(){
   var pend = D.submissions.filter(function(s){ return s.status === 'pending'; });
   var pendR = D.redemptions.filter(function(x){ return x.status === 'pending'; });
   if (S.adm === 'review') return pReview(pend);
-  if (S.adm === 'pen') return pPenalty();
-  if (S.adm === 'pts') return pPoints(pendR);
-  if (S.adm === 'acct') return pAccounts();
-  return setMenu();
+  if (S.adm === 'tasks') return pTasks() + pMode();
+  if (S.adm === 'pen') return pPenalty() + pItems('penalties', '⚠️ 扣分項目設定', '扣');
+  if (S.adm === 'pts') return pPoints(pendR) + pItems('rewards', '🎁 禮物設定', '需要');
+  if (S.adm === 'acct') return pAccounts() +
+    '<div class="card"><button class="menu-item" onclick="familyModal()"><span class="i">🏠</span><span class="grow">家庭名稱<div class="muted">' + esc(D.familyName || '未設定') + '</div></span>›</button></div>';
+  if (S.adm === 'pw') return pwPage();
+  return installPage();
+}
+function pwPage(){
+  return '<div class="card"><h3>🔑 修改我的密碼</h3><p class="muted" style="margin-top:0">目前登入：' + esc(S.D.me.name) + '</p>' +
+    '<div class="field"><label>舊密碼</label><input class="inp" id="pwO" type="password"></div>' +
+    '<div class="field"><label>新密碼（至少 4 個字）</label><input class="inp" id="pwN" type="password"></div>' +
+    '<button class="btn ok full" style="margin-top:10px" onclick="doPw(this)">儲存新密碼</button>' +
+    '<p class="muted">小孩的密碼請到「帳號管理」點小孩的「編輯」修改。</p></div>';
+}
+async function doPw(btn){
+  var o = $('pwO').value, n = $('pwN').value;
+  if (await act('changePassword', { oldPassword: o, newPassword: n }, '密碼已修改', btn)) { $('pwO').value = ''; $('pwN').value = ''; }
+}
+function installPage(){
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  return '<div class="card"><h3>📲 安裝到桌面</h3>' +
+    (deferredPrompt ? '<button class="btn full" onclick="installHelp()">立即安裝</button>' : '') +
+    '<div class="sub-h">iPhone／iPad</div><ol style="margin-top:4px"><li>用 <b>Safari</b> 打開這個網頁</li><li>按下方的「分享」按鈕</li><li>選「加入主畫面」，再按「新增」</li></ol>' +
+    '<div class="sub-h">Android 手機（Chrome）</div><p style="margin-top:4px">按右上角「⋮」→「安裝應用程式」或「加到主畫面」</p>' +
+    '<div class="sub-h">電腦（Chrome／Edge）</div><p style="margin-top:4px">按網址列右邊的「安裝」圖示 ⊕</p>' +
+    (ios ? '' : '') + '</div>';
 }
 
 function noKids(){ return '<div class="card empty"><span class="e">👶</span>還沒有小朋友帳號<br><br><button class="btn" onclick="kidModal()">新增小朋友</button></div>'; }
