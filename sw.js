@@ -1,5 +1,5 @@
 // 家事小英雄 離線快取：畫面檔先抓網路最新版，抓不到才用快取；資料一律走網路
-const CACHE = 'hh-v4';
+const CACHE = 'hh-v5';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

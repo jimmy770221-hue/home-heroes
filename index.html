@@ -220,7 +220,7 @@ async function api(action, data, quiet){
     var j = await res.json();
     setSync('');
     if (!j.ok) {
-      if (/登入|停用/.test(j.error || '') && action !== 'login') { logout(true); }
+      if (/登入|停用/.test(j.error || '') && action !== 'login' && !S.booting) { logout(true); }
       throw new Error(j.error || '發生錯誤');
     }
     return j;
@@ -252,7 +252,7 @@ async function refresh(force){
     var r = S.token ? await api('load', { knownVer: force ? null : S.ver }, true)
                     : await api('view', { knownVer: force ? null : S.ver }, true);
     if (r.same) return;
-    S.D = r; S.ver = r.ver;
+    S.D = r; S.ver = r.ver; saveCache(r);
     render();
   } catch (e) {}
 }
@@ -263,22 +263,35 @@ function startPoll(){
 document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') refresh(false); });
 
 /* ======== 啟動 ======== */
+function saveCache(D){ try { localStorage.setItem('hh_cache', JSON.stringify(D)); } catch (e) {} }
+function loadCache(){ try { var c = JSON.parse(localStorage.getItem('hh_cache') || 'null'); if (c && c.me && (c.me.role === 'guest') === !S.token) return c; } catch (e) {} return null; }
+function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+
 async function boot(){
   if (!API) { $('app').innerHTML = '<div class="empty">尚未設定雲端網址</div>'; return; }
-  S.ver = null;
-  if (S.token) {
-    try { var r = await api('load', {}, true); S.D = r; S.ver = r.ver; render(); startPoll(); return; }
-    catch (e) { S.token = ''; localStorage.removeItem('hh_token'); }
+  S.ver = null; S.booting = true;
+  var cache = loadCache();
+  if (cache) { S.D = cache; render(); setSync('busy'); }
+  else $('app').innerHTML = '<div class="empty" style="margin-top:25vh"><span class="spin"></span><br><br>正在連線雲端…</div>';
+  var waits = [0, 1500, 3000, 5000];
+  for (var i = 0; i < waits.length; i++) {
+    if (waits[i]) await sleep(waits[i]);
+    try {
+      var r = S.token ? await api('load', {}, true) : await api('view', {}, true);
+      S.D = r; S.ver = r.ver; saveCache(r); S.booting = false; render(); startPoll(); return;
+    } catch (e) {
+      if (S.token && /登入|停用/.test(e.message || '')) { S.token = ''; localStorage.removeItem('hh_token'); i = -1; waits = [0, 1500, 3000, 5000]; continue; }
+    }
   }
-  try { var v = await api('view', {}, true); S.D = v; S.ver = v.ver; render(); startPoll(); }
-  catch (e) {
-    $('app').innerHTML = '<div class="empty"><span class="e">📡</span>連不上雲端，請檢查網路<br><br><button class="btn" onclick="boot()">再試一次</button></div>';
-  }
+  S.booting = false;
+  startPoll(); // 之後每 5 秒自動再試，連上就恢復
+  if (!cache) $('app').innerHTML = '<div class="empty"><span class="e">📡</span>暫時連不上雲端，會自動重試<br><br><button class="btn" onclick="boot()">馬上重試</button></div>';
+  else setSync('err');
 }
 
 function logout(silent){
   S.token = ''; S.D = null; S.ver = null; S.adm = null; S.sel = {}; S.view = null;
-  localStorage.removeItem('hh_token'); closeModal();
+  localStorage.removeItem('hh_token'); localStorage.removeItem('hh_cache'); closeModal();
   if (!silent) toast('已登出');
   boot();
 }
@@ -289,7 +302,7 @@ async function afterLogin(token){
   await refresh(true);
   var D = S.D;
   if (D && D.me.role === 'kid') S.tab = D.me.id;
-  else if (D && !D.kids.length) { S.tab = 'admin'; S.adm = 'acct'; }
+  else if (D && !D.kids.length) { S.tab = 'set'; S.adm = 'acct'; }
   else S.tab = D && D.kids[0] ? D.kids[0].id : 'set';
   render(); startPoll();
   toast('登入成功：' + D.me.name);
@@ -348,12 +361,13 @@ function render(){
   if (!S.D) return;
   var D = S.D;
   var ids = D.kids.map(function(k){ return k.id; });
-  if (!S.tab || (S.tab !== 'admin' && S.tab !== 'set' && ids.indexOf(S.tab) < 0)) {
+  if (S.tab === 'admin') S.tab = 'set';
+  if (!S.tab || (S.tab !== 'set' && ids.indexOf(S.tab) < 0)) {
     S.tab = D.me.role === 'kid' ? D.me.id : (ids[0] || 'set');
   }
   renderTop();
   renderKidTabs();
-  $('app').innerHTML = S.tab === 'admin' ? renderAdmin() : S.tab === 'set' ? renderSet() : kidPanel(kidById(S.tab));
+  $('app').innerHTML = S.tab === 'set' ? renderSet() : kidPanel(kidById(S.tab));
 }
 
 function renderTop(){
@@ -383,8 +397,7 @@ function renderKidTabs(){
       (pend ? '<span class="badge">' + pend + '</span>' : '') + '</button>';
   });
   var b = isParent() ? adminBadge() : 0;
-  h += '<button class="ktab admin ' + (S.tab === 'admin' ? 'on' : '') + '" onclick="goTab(\'admin\')"><span class="ke">🛠️</span><span class="kn">後台</span><span class="kp">大人管理</span>' + (b ? '<span class="badge">' + b + '</span>' : '') + '</button>';
-  h += '<button class="ktab admin set ' + (S.tab === 'set' ? 'on' : '') + '" onclick="goTab(\'set\')"><span class="ke">⚙️</span><span class="kn">設定</span><span class="kp">' + (isGuest() ? '登入' : '管理') + '</span></button>';
+  h += '<button class="ktab admin set ' + (S.tab === 'set' ? 'on' : '') + '" onclick="goTab(\'set\')"><span class="ke">⚙️</span><span class="kn">設定</span><span class="kp">' + (isGuest() ? '登入' : isParent() ? '後台' : '我的') + '</span>' + (b ? '<span class="badge">' + b + '</span>' : '') + '</button>';
   h += '</div></div>';
   $('tabs').innerHTML = h;
 }
@@ -417,7 +430,7 @@ function kidTasks(k, mine, par, subs){
   subs.forEach(function(s){ if (s.date === D.today) { if (!todays[s.taskId] || s.status !== 'rejected') todays[s.taskId] = s; } });
   var h = '<div class="card"><h3>📋 今天的任務 <span class="chip">' + modeName(D.mode) + '</span>' +
     (mine ? '<span class="muted" style="margin-left:auto">點一下打勾</span>' : '') + '</h3>';
-  if (!tasks.length) return h + '<div class="empty"><span class="e">🌈</span>今天沒有任務' + (par ? '<br><br><button class="btn small" onclick="S.tab=\'set\';S.view=\'tasks\';render()">去設定任務</button>' : '') + '</div></div>';
+  if (!tasks.length) return h + '<div class="empty"><span class="e">🌈</span>今天沒有任務' + (par ? '<br><br><button class="btn small" onclick="S.tab=\'set\';S.adm=\'more\';S.view=\'tasks\';render()">去設定任務</button>' : '') + '</div></div>';
   var open = 0, done = 0, earned = 0;
   tasks.forEach(function(t){
     var s = todays[t.id];
@@ -495,7 +508,7 @@ function ledgerModal(kidId){
   openModal('<h2>' + esc(k.emoji) + ' ' + esc(k.name) + ' 的點數紀錄</h2>' + ledgerList(S.D.ledger.filter(function(l){ return l.kidId === kidId; }), isParent()) +
     '<button class="btn ghost full" onclick="closeModal()">關閉</button>');
 }
-function quickPen(kidId){ S.penKids = {}; S.penKids[kidId] = true; S.tab = 'admin'; S.adm = 'pen'; render(); window.scrollTo(0, 0); }
+function quickPen(kidId){ S.penKids = {}; S.penKids[kidId] = true; S.tab = 'set'; S.adm = 'pen'; render(); window.scrollTo(0, 0); }
 /* ---------------- 點數紀錄（共用） ---------------- */
 function ledgerList(rows, canUndo){
   var h = '<div class="card"><h3>📒 點數紀錄 <span class="muted">（最近 45 天）</span></h3>';
@@ -526,17 +539,18 @@ function needParent(){
 function renderAdmin(){
   var D = S.D;
   if (!isParent()) return needParent();
-  if (!S.adm || ['review', 'pen', 'pts', 'acct'].indexOf(S.adm) < 0) S.adm = 'review';
+  if (!S.adm || ['review', 'pen', 'pts', 'acct', 'more'].indexOf(S.adm) < 0) S.adm = 'review';
   var pend = D.submissions.filter(function(s){ return s.status === 'pending'; });
   var pendR = D.redemptions.filter(function(x){ return x.status === 'pending'; });
-  var items = [['review', '📝 審核', pend.length], ['pen', '⚖️ 加扣分', 0], ['pts', '🎁 兌換', pendR.length], ['acct', '👥 帳號', (D.pendingUsers || []).length]];
+  var items = [['review', '📝 審核', pend.length], ['pen', '⚖️ 加扣分', 0], ['pts', '🎁 兌換', pendR.length], ['acct', '👥 帳號', (D.pendingUsers || []).length], ['more', '⚙️ 其他設定', 0]];
   var h = '<div class="subnav">' + items.map(function(it){
-    return '<button class="' + (S.adm === it[0] ? 'on' : '') + '" onclick="S.adm=\'' + it[0] + '\';S.histKid=null;render()">' + it[1] + (it[2] ? '<span class="badge2">' + it[2] + '</span>' : '') + '</button>';
+    return '<button class="' + (S.adm === it[0] ? 'on' : '') + '" onclick="S.adm=\'' + it[0] + '\';S.histKid=null;S.view=null;render()">' + it[1] + (it[2] ? '<span class="badge2">' + it[2] + '</span>' : '') + '</button>';
   }).join('') + '</div>';
   if (S.adm === 'review') h += pReview(pend);
   else if (S.adm === 'pen') h += pPenalty();
   else if (S.adm === 'pts') h += pPoints(pendR);
-  else h += pAccounts();
+  else if (S.adm === 'acct') h += pAccounts();
+  else h += setMenu();
   return h;
 }
 
@@ -774,6 +788,11 @@ function renderSet(){
     if (!D.hasParent) return setupBox();
     return S.view === 'apply' ? applyBox() : loginBox();
   }
+  if (isParent()) return renderAdmin();
+  return setMenu();
+}
+function setMenu(){
+  var D = S.D;
   var v = S.view;
   if (isParent()) {
     if (v === 'tasks') return backBtn() + pTasks();
