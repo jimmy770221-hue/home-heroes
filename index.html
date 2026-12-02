@@ -381,6 +381,13 @@ function goAdmin(){ if (!isParent()) { toast('後台只有大人帳號可以進�
 function goHome(){ S.page = 'home'; S.view = null; render(); window.scrollTo(0, 0); }
 function render(){
   if (!S.D) return;
+  var keep = {}; [].forEach.call(document.querySelectorAll('#app input[id]'), function(el){ keep[el.id] = el.value; });
+  var focusId = document.activeElement && document.activeElement.id;
+  renderInner();
+  Object.keys(keep).forEach(function(id){ var el = $(id); if (el && !el.value) el.value = keep[id]; });
+  if (focusId && $(focusId) && $(focusId).tagName === 'INPUT') $(focusId).focus();
+}
+function renderInner(){
   var D = S.D;
   if (S.page === 'admin' && !isParent()) S.page = 'home';
   renderTop();
@@ -439,9 +446,9 @@ function kidPanel(k){
     '<div class="grow"><div class="kname">' + esc(k.name) + (mine ? ' <span class="chip">我的分頁</span>' : '') + '</div>' +
     '<div class="kbal"><span class="pts">' + bal + '</span> 點</div>' +
     (pendPts ? '<div class="ksub">⏳ 還有 ' + pendPts + ' 點等待審核</div>' : '<div class="ksub">　</div>') + '</div>' +
-    (par ? '<div class="kact"><button class="btn small ghost" onclick="quickPen(\'' + k.id + '\')">⚖️ 加扣分</button><button class="btn small ghost" onclick="directRedeemModal(\'' + k.id + '\')">🎁 兌換</button></div>' : '') +
+    (par ? '<div class="kact"><button class="btn small ghost" onclick="quickPen(\'' + k.id + '\')">⚖️ 加扣分</button><button class="btn small ghost" onclick="goRedeem(\'' + k.id + '\')">🎁 兌換</button></div>' : '') +
     '</div>';
-  h += '<div class="kgrid"><div>' + kidTasks(k, mine, par, subs) + '</div><div>' + kidGifts(k, mine, bal) + kidRecent(k, par) + '</div></div>';
+  h += '<div class="kgrid"><div>' + kidTasks(k, mine, par, subs) + '</div><div>' + kidRedeems(k) + kidRecent(k, par) + '</div></div>';
   return h;
 }
 
@@ -492,33 +499,16 @@ async function kidSubmit(btn, kidId){
   if (r) { S.sel = {}; render(); celebrate('🌟'); toast(kidId ? '已登記並加分' : '送出了！等爸媽審核後就會加點數'); }
 }
 
-function kidGifts(k, mine, bal){
+function kidRedeems(k){
   var D = S.D;
-  var pend = D.redemptions.filter(function(x){ return x.kidId === k.id && x.status === 'pending'; });
-  var can = bal - pend.reduce(function(a, x){ return a + x.cost; }, 0);
-  var h = '<div class="card"><h3>🎁 禮物</h3>';
-  pend.forEach(function(x){
-    h += '<div class="list-item"><span>⏳</span><div class="grow">' + esc(x.title) + ' <span class="muted">' + x.cost + ' 點・等大人同意</span></div>' +
-      (mine ? '<button class="btn ghost small" onclick="act(\'cancelRedeem\',{id:\'' + x.id + '\'},\'已取消\',this)">取消</button>' : '') +
-      (isParent() ? '<button class="btn bad small" onclick="act(\'decideRedeem\',{id:\'' + x.id + '\',decision:\'rejected\'},\'已拒絕\',this)">不同意</button><button class="btn ok small" onclick="act(\'decideRedeem\',{id:\'' + x.id + '\',decision:\'approved\'},\'已兌換\',this)">同意</button>' : '') + '</div>';
-  });
-  if (!D.rewards.length) h += '<div class="muted">還沒有設定禮物</div>';
-  D.rewards.forEach(function(r){
-    var ok = can >= r.cost;
-    var pct = Math.max(0, Math.min(100, Math.round(can / r.cost * 100)));
-    h += '<div class="gift"><span class="ge">' + esc(r.emoji || '🎁') + '</span><div class="grow"><div>' + esc(r.title) + ' <span class="muted">' + r.cost + ' 點</span></div>' +
-      '<div class="bar"><i style="width:' + pct + '%"></i></div></div>' +
-      (mine ? '<button class="btn small ' + (ok ? '' : 'ghost') + '" ' + (ok ? '' : 'disabled') + ' onclick="kidRedeem(\'' + r.id + '\')">兌換</button>' : (ok ? '<span class="chip ok">可兌換</span>' : '')) + '</div>';
+  var rows = D.redemptions.filter(function(x){ return x.kidId === k.id && x.status === 'approved'; });
+  var h = '<div class="card"><h3>🎁 兌換紀錄' + (isParent() ? '<button class="link" style="margin-left:auto;font-size:.85rem" onclick="goRedeem(\'' + k.id + '\')">登記兌換 ›</button>' : '') + '</h3>';
+  if (!rows.length) return h + '<div class="muted">還沒有兌換紀錄</div></div>';
+  rows.slice(-5).reverse().forEach(function(x){
+    h += '<div class="list-item"><span>🎁</span><div class="grow">' + esc(x.title) + '<div class="muted">' + fmtDate(String(x.decidedAt).slice(0, 10)) + '</div></div><b class="pts minus">-' + x.cost + '</b></div>';
   });
   return h + '</div>';
 }
-function kidRedeem(id){
-  var r = S.D.rewards.filter(function(x){ return x.id === id; })[0];
-  confirmBox('要用 ' + r.cost + ' 點兌換「' + esc(r.title) + '」嗎？<br><span class="muted">送出後要等爸媽同意</span>', '申請兌換', async function(){
-    if (await act('requestRedeem', { rewardId: id }, '已送出申請，等爸媽同意')) celebrate('🎁');
-  });
-}
-
 function kidRecent(k, par){
   var rows = S.D.ledger.filter(function(l){ return l.kidId === k.id; });
   var h = '<div class="card"><h3>📒 最近點數 <button class="link" style="margin-left:auto;font-size:.85rem" onclick="ledgerModal(\'' + k.id + '\')">全部紀錄 ›</button></h3>';
@@ -576,7 +566,7 @@ function renderAdmin(){
   if (S.adm === 'review') return pReview(pend);
   if (S.adm === 'tasks') return pTasks() + pMode();
   if (S.adm === 'pen') return pPenalty() + pItems('penalties', '⚠️ 扣分項目設定', '扣');
-  if (S.adm === 'pts') return pPoints(pendR) + pItems('rewards', '🎁 禮物設定', '需要');
+  if (S.adm === 'pts') return pRedeem(pendR);
   if (S.adm === 'acct') return pAccounts() +
     '<div class="card"><button class="menu-item" onclick="familyModal()"><span class="i">🏠</span><span class="grow">家庭名稱<div class="muted">' + esc(D.familyName || '未設定') + '</div></span>›</button></div>';
   if (S.adm === 'pw') return pwPage();
@@ -706,41 +696,46 @@ function customPoints(sign){
 }
 
 /* 點數與兌換 */
-function pPoints(pendR){
+function goRedeem(kidId){ S.redKid = kidId; S.page = 'admin'; S.adm = 'pts'; render(); window.scrollTo(0, 0); }
+function pRedeem(pendR){
   var D = S.D;
   if (!D.kids.length) return noKids();
-  if (S.histKid) {
-    var k = kidById(S.histKid);
-    return '<button class="btn ghost small" onclick="S.histKid=null;render()">‹ 返回</button>' +
-      '<div class="card row">' + av(k, 52) + '<div class="grow"><div style="font-size:1.2rem">' + esc(k.name) + '</div><div class="muted">目前點數</div></div><div class="pts" style="font-size:2rem">' + (D.balances[k.id] || 0) + '</div></div>' +
-      ledgerList(D.ledger.filter(function(l){ return l.kidId === k.id; }), true);
-  }
+  if (!S.redKid || !D.kids.some(function(k){ return k.id === S.redKid; })) S.redKid = D.kids[0].id;
+  var k = kidById(S.redKid), bal = D.balances[k.id] || 0;
   var h = '';
   if (pendR.length) {
-    h += '<div class="card"><h3>🎁 兌換申請</h3>';
+    h += '<div class="card"><h3>⏳ 小孩的兌換申請</h3>';
     pendR.forEach(function(x){
-      var k = kidById(x.kidId);
-      h += '<div class="list-item">' + av(k, 34) + '<div class="grow">' + esc(k.name) + '：' + esc(x.title) + '<div class="muted">' + x.cost + ' 點・現有 ' + (D.balances[x.kidId] || 0) + ' 點</div></div>' +
+      var kk = kidById(x.kidId);
+      h += '<div class="list-item">' + av(kk, 30) + '<div class="grow">' + esc(kk.name) + '：' + esc(x.title) + '<div class="muted">' + x.cost + ' 點</div></div>' +
         '<button class="btn bad small" onclick="act(\'decideRedeem\',{id:\'' + x.id + '\',decision:\'rejected\'},\'已拒絕\',this)">不同意</button>' +
-        '<button class="btn ok small" onclick="act(\'decideRedeem\',{id:\'' + x.id + '\',decision:\'approved\'},\'已兌換，扣除點數\',this)">同意</button></div>';
+        '<button class="btn ok small" onclick="act(\'decideRedeem\',{id:\'' + x.id + '\',decision:\'approved\'},\'已兌換\',this)">同意</button></div>';
     });
     h += '</div>';
   }
-  h += '<div class="card"><h3>💰 小朋友點數 <span class="muted">（點名字看紀錄）</span></h3>';
-  D.kids.forEach(function(k){
-    var pp = D.submissions.filter(function(s){ return s.kidId === k.id && s.status === 'pending'; }).reduce(function(a, s){ return a + s.points; }, 0);
-    h += '<div class="kidcard" style="cursor:pointer" onclick="S.histKid=\'' + k.id + '\';render();scrollTo(0,0)">' + av(k) + '<div class="grow"><div style="font-size:1.1rem">' + esc(k.name) + '</div>' +
-      (pp ? '<div class="muted">待審 +' + pp + '</div>' : '') + '</div><div class="pts" style="font-size:1.7rem">' + (D.balances[k.id] || 0) + '</div>' +
-      '<button class="btn small" onclick="event.stopPropagation();directRedeemModal(\'' + k.id + '\')">兌換</button></div>';
+  h += '<div class="wrapflex" style="margin:12px 0">' + D.kids.map(function(x){
+    return '<button class="pick ' + (x.id === k.id ? 'on' : '') + '" onclick="S.redKid=\'' + x.id + '\';render()">' + esc(x.emoji) + ' ' + esc(x.name) + ' <span class="muted">' + (D.balances[x.id] || 0) + ' 點</span></button>';
+  }).join('') + '</div>';
+  h += '<div class="card"><div class="row" style="margin-bottom:6px">' + av(k, 46) + '<div class="grow"><div style="font-size:1.15rem">' + esc(k.name) + ' 的兌換</div><div class="muted">目前 <b class="pts" style="font-weight:normal;color:var(--ink);font-size:1.1rem">' + bal + '</b> 點</div></div></div>' +
+    '<div class="row" style="align-items:flex-end;flex-wrap:wrap">' +
+    '<div class="field grow" style="min-width:160px;margin:6px 0"><label>買了什麼</label><input class="inp" id="rdT" placeholder="例如：樂高小人偶"></div>' +
+    '<div class="field" style="width:120px;margin:6px 0"><label>用了多少點數</label><input class="inp" id="rdP" type="number" inputmode="numeric" min="1"></div>' +
+    '<button class="btn ok" style="margin:6px 0" onclick="doRedeem(this)">登記</button></div></div>';
+  var rows = D.redemptions.filter(function(x){ return x.kidId === k.id && x.status === 'approved'; }).slice().reverse();
+  h += '<div class="card"><h3>🧾 ' + esc(k.name) + ' 的兌換紀錄 <span class="muted">（最近 45 天）</span></h3>';
+  if (!rows.length) h += '<div class="empty">還沒有兌換紀錄</div>';
+  rows.forEach(function(x){
+    var led = D.ledger.filter(function(l){ return l.refId === x.id && l.type === 'redeem'; })[0];
+    h += '<div class="list-item"><div class="grow">' + esc(x.title) + '<div class="muted">' + fmtDate(String(x.decidedAt).slice(0, 10)) + '・' + esc(x.by) + '</div></div><b class="pts minus">-' + x.cost + '</b>' +
+      (led ? '<button class="btn ghost small" onclick="undoLedger(\'' + led.id + '\')">撤銷</button>' : '') + '</div>';
   });
-  h += '</div>';
-  var done = D.redemptions.filter(function(x){ return x.status === 'approved'; }).slice(-10).reverse();
-  if (done.length) {
-    h += '<div class="card"><h3>🧾 最近兌換</h3>';
-    done.forEach(function(x){ h += '<div class="list-item">' + av(kidById(x.kidId), 30) + '<div class="grow">' + esc(x.title) + '<div class="muted">' + esc(String(x.decidedAt).slice(5, 16)) + '・' + esc(x.by) + '</div></div><b class="minus pts">-' + x.cost + '</b></div>'; });
-    h += '</div>';
-  }
-  return h;
+  return h + '</div>';
+}
+async function doRedeem(btn){
+  var t = $('rdT').value.trim(), p = Math.abs(Number($('rdP').value) || 0);
+  if (!t) { toast('請填入買了什麼', true); return; }
+  if (!p) { toast('請填入用了多少點數', true); return; }
+  if (await act('redeemFree', { kidId: S.redKid, title: t, points: p }, '已登記兌換，扣除 ' + p + ' 點', btn)) { if ($('rdT')) { $('rdT').value = ''; $('rdP').value = ''; } }
 }
 function directRedeemModal(kidId){
   var D = S.D, k = kidById(kidId), bal = D.balances[kidId] || 0;

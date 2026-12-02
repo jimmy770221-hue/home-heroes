@@ -2,7 +2,7 @@
  * 家事小英雄 後端（Google Apps Script）
  * 綁定在「家事小英雄_資料庫」試算表。部署為網頁應用程式：執行身分＝我、存取權＝任何人。
  */
-var VERSION = 'v4';
+var VERSION = 'v5';
 var TZ = 'Asia/Taipei';
 var SHEET_ID = '1gxRxD0pm9gcxui_Z0upFfw0IuaaBvWJsw_7n1rtuQgk'; // 家事小英雄_資料庫
 
@@ -44,7 +44,7 @@ var WRITE_ACTIONS = {
   setup:1, register:1, submit:1, requestRedeem:1, cancelRedeem:1, changePassword:1,
   review:1, penalty:1, saveTask:1, deleteTask:1, savePenalty:1, deletePenalty:1,
   saveReward:1, deleteReward:1, decideRedeem:1, directRedeem:1, saveKid:1, deleteKid:1,
-  saveVacation:1, deleteVacation:1, setMode:1, setSettings:1, undoLedger:1, resetInvite:1, deleteParent:1, approveUser:1
+  saveVacation:1, deleteVacation:1, setMode:1, setSettings:1, undoLedger:1, resetInvite:1, deleteParent:1, approveUser:1, redeemFree:1
 };
 
 function handle(req) {
@@ -79,6 +79,7 @@ function handle(req) {
           case 'deleteReward': r = deleteById('rewards', req.id); break;
           case 'decideRedeem': r = decideRedeem(me, req); break;
           case 'directRedeem': r = directRedeem(me, req); break;
+          case 'redeemFree': r = redeemFree(me, req); break;
           case 'saveKid': r = saveKid(me, req); break;
           case 'deleteKid': r = deleteKid(me, req); break;
           case 'saveVacation': r = saveVacation(req); break;
@@ -564,6 +565,22 @@ function directRedeem(me, req) {
   var xid = uid('x');
   insertRows('redemptions', [{ id: xid, kidId: req.kidId, rewardId: r.id, title: r.title, cost: num(r.cost), status: 'approved', requestedAt: nowStr(), decidedAt: nowStr(), by: me.name }]);
   insertRows('ledger', [{ id: uid('l'), kidId: req.kidId, date: today(), type: 'redeem', title: '兌換：' + r.title, points: -num(r.cost), by: me.name, at: nowStr(), refId: xid }]);
+  return { ok: true };
+}
+
+function redeemFree(me, req) {
+  // 像記帳一樣：填入買了什麼、用了多少點數
+  var kid = findById('users', req.kidId);
+  if (!kid || kid.role !== 'kid' || String(kid.active) !== '1') throw new Error('找不到這個小朋友');
+  var title = String(req.title || '').trim().slice(0, 40);
+  var cost = Math.abs(num(req.points));
+  if (!title) throw new Error('請填入買了什麼');
+  if (!cost) throw new Error('請填入用了多少點數');
+  var bal = 0; readAll('ledger').forEach(function (l) { if (l.kidId === kid.id) bal += num(l.points); });
+  if (bal < cost) throw new Error('點數不夠（目前只有 ' + bal + ' 點）');
+  var xid = uid('x');
+  insertRows('redemptions', [{ id: xid, kidId: kid.id, rewardId: '', title: title, cost: cost, status: 'approved', requestedAt: nowStr(), decidedAt: nowStr(), by: me.name }]);
+  insertRows('ledger', [{ id: uid('l'), kidId: kid.id, date: today(), type: 'redeem', title: '兌換：' + title, points: -cost, by: me.name, at: nowStr(), refId: xid }]);
   return { ok: true };
 }
 
