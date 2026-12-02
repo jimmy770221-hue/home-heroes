@@ -951,15 +951,17 @@ function pMode(){
     [['auto', '🗓️ 依學期自動'], ['school', '🏫 固定上課'], ['vacation', '🏖️ 固定寒暑假']].map(function(m){
       return '<button class="' + (D.modeOverride === m[0] ? 'on' : '') + '" onclick="act(\'setMode\',{mode:\'' + m[0] + '\'},\'已切換\')">' + m[1] + '</button>';
     }).join('') + '</div></div>';
-  // 國定假日（只列今天以後）
+  // 國定假日（只列今天以後），預設收起來
   var hol = (D.holidays || []).filter(function(x){ return x.date >= D.today; });
-  h += '<div class="card"><h3>🎌 國定假日 <span class="muted">（這些日子算假日）</span></h3>';
+  h += '<div class="card"><h3>🎌 國定假日 <span class="muted">（' + hol.length + ' 天）</span>' +
+    (hol.length ? '<button class="btn ghost small" style="margin-left:auto" onclick="S.holOpen=!S.holOpen;render()">' + (S.holOpen ? '▲ 收起' : '▼ 展開') + '</button>' : '') + '</h3>';
   if (!hol.length) h += '<div class="empty">沒有之後的國定假日</div>';
-  hol.slice(0, S.holAll ? 999 : 12).forEach(function(x){
+  else if (!S.holOpen) h += '<div class="muted">下一個假日：' + fmtDate(hol[0].date) + ' ' + esc(hol[0].name) + '</div>';
+  else hol.forEach(function(x){
     h += '<div class="list-item"><span>' + (x.type === 'work' ? '💼' : '🎌') + '</span><div class="grow">' + fmtDate(x.date) + ' ' + esc(x.name) + (x.type === 'work' ? ' <span class="chip">補班，算平日</span>' : '') + '<div class="muted">' + esc(x.date) + '</div></div>' +
       '<button class="btn ghost small" onclick="confirmBox(\'刪除 ' + esc(x.date) + ' ' + esc(x.name) + '？\',\'刪除\',function(){return act(\'deleteHoliday\',{id:\'' + x.id + '\'},\'已刪除\')},true)">刪除</button></div>';
   });
-  if (hol.length > 12 && !S.holAll) h += '<button class="link" onclick="S.holAll=true;render()">顯示全部 ' + hol.length + ' 天 ›</button>';
+  if (S.holOpen && hol.length > 8) h += '<button class="btn ghost full" style="margin-top:8px" onclick="S.holOpen=false;render()">▲ 收起</button>';
   h += '<button class="btn full" style="margin-top:8px" onclick="holModal()">＋ 新增假日／補班日</button><p class="muted">已預先放入 2026、2027 年政府公告的國定假日與補假。</p></div>';
   return h;
 }
@@ -1140,7 +1142,7 @@ function installHelp(){
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
 
 /* ---------------- 有新版本就自動更新 ---------------- */
-var APP_BUILD = 'b12';
+var APP_BUILD = 'b13';
 async function checkUpdate(){
   try {
     var h = await fetch('index.html?u=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.text(); });
