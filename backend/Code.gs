@@ -2,7 +2,7 @@
  * 家事小英雄 後端（Google Apps Script）
  * 綁定在「家事小英雄_資料庫」試算表。部署為網頁應用程式：執行身分＝我、存取權＝任何人。
  */
-var VERSION = 'v3';
+var VERSION = 'v4';
 var TZ = 'Asia/Taipei';
 var SHEET_ID = '1gxRxD0pm9gcxui_Z0upFfw0IuaaBvWJsw_7n1rtuQgk'; // 家事小英雄_資料庫
 
@@ -63,7 +63,7 @@ function handle(req) {
     switch (a) {
       case 'load': return load(me, req.knownVer);
       case 'changePassword': r = changePassword(me, req); break;
-      case 'submit': kidOnly(me); r = submit(me, req); break;
+      case 'submit': r = submit(me, req); break;
       case 'requestRedeem': kidOnly(me); r = requestRedeem(me, req); break;
       case 'cancelRedeem': kidOnly(me); r = cancelRedeem(me, req); break;
       default:
@@ -422,22 +422,31 @@ function load(me, knownVer) {
 
 /* ---------------- 小朋友 ---------------- */
 function submit(me, req) {
+  // 小孩只能登記自己的；大人可以登記任何一個小孩的（大人登記直接加分）
+  var par = me.role === 'parent';
+  var kidId = par ? String(req.kidId || '') : me.id;
+  var kid = findById('users', kidId);
+  if (!kid || kid.role !== 'kid' || String(kid.active) !== '1') throw new Error('找不到這個小朋友');
   var d = today();
   var mode = modeFor(d);
   var ids = (req.taskIds || []).map(String);
   if (!ids.length) throw new Error('請先勾選完成的任務');
-  var tasks = listActive('tasks').filter(function (t) { return taskFor(t, me.id, mode); });
-  var existing = readAll('submissions').filter(function (x) { return x.kidId === me.id && x.date === d && x.status !== 'rejected'; });
+  var tasks = listActive('tasks').filter(function (t) { return taskFor(t, kidId, mode); });
+  var existing = readAll('submissions').filter(function (x) { return x.kidId === kidId && x.date === d && x.status !== 'rejected'; });
   var done = {}; existing.forEach(function (x) { done[x.taskId] = 1; });
-  var rows = [];
+  var rows = [], led = [];
   ids.forEach(function (id) {
     var t = tasks.filter(function (x) { return x.id === id; })[0];
     if (!t || done[id]) return;
     done[id] = 1;
-    rows.push({ id: uid('s'), kidId: me.id, date: d, taskId: t.id, title: t.title, points: num(t.points), status: 'pending', submittedAt: nowStr(), reviewedAt: '', reviewer: '', note: '' });
+    var sid = uid('s');
+    rows.push({ id: sid, kidId: kidId, date: d, taskId: t.id, title: t.title, points: num(t.points), status: par ? 'approved' : 'pending',
+      submittedAt: nowStr(), reviewedAt: par ? nowStr() : '', reviewer: par ? me.name : '', note: '' });
+    if (par) led.push({ id: uid('l'), kidId: kidId, date: d, type: 'task', title: t.title, points: num(t.points), by: me.name, at: nowStr(), refId: sid });
   });
   if (!rows.length) throw new Error('這些任務今天已經登記過了');
   insertRows('submissions', rows);
+  insertRows('ledger', led);
   return { ok: true, count: rows.length };
 }
 
