@@ -2,7 +2,7 @@
  * 家事小英雄 後端（Google Apps Script）
  * 綁定在「家事小英雄_資料庫」試算表。部署為網頁應用程式：執行身分＝我、存取權＝任何人。
  */
-var VERSION = 'v2';
+var VERSION = 'v3';
 var TZ = 'Asia/Taipei';
 var SHEET_ID = '1gxRxD0pm9gcxui_Z0upFfw0IuaaBvWJsw_7n1rtuQgk'; // 家事小英雄_資料庫
 
@@ -51,6 +51,7 @@ function handle(req) {
   var a = req.action;
   ensureSheets();
   if (a === 'status') return statusInfo();
+  if (a === 'view') return load(null, req.knownVer);
   if (a === 'login') return login(req);
   var lock = null;
   if (WRITE_ACTIONS[a]) { lock = LockService.getScriptLock(); lock.waitLock(25000); }
@@ -381,8 +382,8 @@ function taskFor(t, kidId, mode) {
 }
 
 function load(me, knownVer) {
-  var ver = curVer();
-  if (knownVer != null && Number(knownVer) === ver) return { ok: true, same: true, ver: ver };
+  var ver = VERSION + ':' + curVer();
+  if (knownVer != null && String(knownVer) === ver) return { ok: true, same: true, ver: ver };
   var s = getSettings();
   var d = today();
   var mode = modeFor(d);
@@ -402,12 +403,13 @@ function load(me, knownVer) {
   var tasks = listActive('tasks');
   var base = {
     ok: true, ver: ver, today: d, mode: mode, modeOverride: s.modeOverride || 'auto', familyName: s.familyName || '',
-    me: publicUser(me), kids: kids, rewards: listActive('rewards'), penalties: listActive('penalties'), balances: balances
+    me: me ? publicUser(me) : { id: '', role: 'guest', name: '' }, kids: kids,
+    hasParent: users.some(function (u) { return u.role === 'parent'; }), rewards: listActive('rewards'), penalties: listActive('penalties'), balances: balances
   };
   base.submissions = subs; base.redemptions = reds; base.ledger = ledger;
   base.taskSets = {};
   kids.forEach(function (k) { base.taskSets[k.id] = tasks.filter(function (t) { return taskFor(t, k.id, mode); }).map(function (t) { return t.id; }); });
-  if (me.role === 'parent') {
+  if (me && me.role === 'parent') {
     base.parents = users.filter(function (u) { return u.role === 'parent'; });
     base.tasks = tasks;
     base.vacations = readAll('vacations').map(strip).sort(function (a, b) { return a.start < b.start ? -1 : 1; });
