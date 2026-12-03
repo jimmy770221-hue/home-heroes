@@ -2,7 +2,7 @@
  * 家事小英雄 後端（Google Apps Script）
  * 綁定在「家事小英雄_資料庫」試算表。部署為網頁應用程式：執行身分＝我、存取權＝任何人。
  */
-var VERSION = 'v7';
+var VERSION = 'v8';
 var TZ = 'Asia/Taipei';
 var SHEET_ID = '1gxRxD0pm9gcxui_Z0upFfw0IuaaBvWJsw_7n1rtuQgk'; // 家事小英雄_資料庫
 
@@ -44,7 +44,7 @@ function out(obj) {
 
 var WRITE_ACTIONS = {
   setup:1, register:1, submit:1, requestRedeem:1, cancelRedeem:1, changePassword:1,
-  review:1, penalty:1, saveTask:1, deleteTask:1, savePenalty:1, deletePenalty:1,
+  review:1, penalty:1, saveTask:1, deleteTask:1, reorderTasks:1, savePenalty:1, deletePenalty:1,
   saveReward:1, deleteReward:1, decideRedeem:1, directRedeem:1, saveKid:1, deleteKid:1,
   saveVacation:1, deleteVacation:1, setMode:1, setSettings:1, undoLedger:1, resetInvite:1, deleteParent:1, approveUser:1, redeemFree:1, saveSemester:1, deleteSemester:1, saveHoliday:1, deleteHoliday:1
 };
@@ -75,6 +75,7 @@ function handle(req) {
           case 'penalty': r = penalty(me, req); break;
           case 'saveTask': r = saveItem('tasks', req.item, ['kidIds','title','points','period','emoji','days']); break;
           case 'deleteTask': r = deleteById('tasks', req.id); break;
+          case 'reorderTasks': r = reorderTasks(req); break;
           case 'savePenalty': r = saveItem('penalties', req.item, ['title','points','emoji']); break;
           case 'deletePenalty': r = deleteById('penalties', req.id); break;
           case 'saveReward': r = saveItem('rewards', req.item, ['title','cost','emoji']); break;
@@ -643,6 +644,17 @@ function saveItem(key, item, fields) {
     updateRow(key, o);
   }
   return { ok: true, id: o.id };
+}
+
+// 調整任務順序：依傳入的 id 順序，重新分配這些任務原本佔的排序位置
+function reorderTasks(req) {
+  var ids = req.ids || [];
+  var rows = [];
+  ids.forEach(function (id) { var o = findById('tasks', id); if (o) rows.push(o); });
+  var slots = rows.map(function (o) { return num(o.order); }).sort(function (a, b) { return a - b; });
+  for (var i = 1; i < slots.length; i++) if (slots[i] <= slots[i - 1]) slots[i] = slots[i - 1] + 1;
+  rows.forEach(function (o, i) { o.order = String(slots[i]); updateRow('tasks', o); });
+  return { ok: true };
 }
 
 function deleteById(key, id) {
