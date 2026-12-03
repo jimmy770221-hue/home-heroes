@@ -8,7 +8,7 @@ var SHEET_ID = '1gxRxD0pm9gcxui_Z0upFfw0IuaaBvWJsw_7n1rtuQgk'; // 家事小英�
 
 var TABLES = {
   users:       { name: '帳號',     cols: ['id','role','name','account','pwHash','salt','color','emoji','order','active','createdAt','status'] },
-  tasks:       { name: '任務',     cols: ['id','kidIds','title','points','period','emoji','order','active','days'] },
+  tasks:       { name: '任務',     cols: ['id','kidIds','title','points','period','emoji','order','active','days','important'] },
   penalties:   { name: '扣分項目', cols: ['id','title','points','emoji','order','active'] },
   rewards:     { name: '禮物',     cols: ['id','title','cost','emoji','order','active'] },
   submissions: { name: '登記',     cols: ['id','kidId','date','taskId','title','points','status','submittedAt','reviewedAt','reviewer','note'] },
@@ -73,7 +73,7 @@ function handle(req) {
         switch (a) {
           case 'review': r = review(me, req); break;
           case 'penalty': r = penalty(me, req); break;
-          case 'saveTask': r = saveItem('tasks', req.item, ['kidIds','title','points','period','emoji','days']); break;
+          case 'saveTask': r = saveItem('tasks', req.item, ['kidIds','title','points','period','emoji','days','important']); break;
           case 'deleteTask': r = deleteById('tasks', req.id); break;
           case 'reorderTasks': r = reorderTasks(req); break;
           case 'savePenalty': r = saveItem('penalties', req.item, ['title','points','emoji']); break;
