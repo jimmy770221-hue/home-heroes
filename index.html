@@ -347,9 +347,24 @@ async function refresh(force){
     var r = S.token ? await api('load', { knownVer: force ? null : S.ver }, true)
                     : await api('view', { knownVer: force ? null : S.ver }, true);
     if (r.same) return;
+    var before = S.D && isParent() ? adminBadge() : -1;
     S.D = r; S.ver = r.ver; saveCache(r);
     render();
+    notifyNew(before);
   } catch (e) {}
+}
+// 大人帳號：有新的待審核項目時提醒（App 開著才有；沒開時靠寄到信箱的通知）
+function notifyNew(before){
+  if (!S.D || !isParent()) return;
+  var n = adminBadge();
+  try { if (navigator.setAppBadge) { if (n) navigator.setAppBadge(n); else navigator.clearAppBadge(); } } catch (e) {}
+  if (before < 0 || n <= before) return;
+  toast('🔔 有新的項目等你審核（共 ' + n + ' 項）');
+  try { if (window.Notification && Notification.permission === 'granted') new Notification('🦸 家事小英雄', { body: '有新的項目等你審核（共 ' + n + ' 項）', icon: 'icons/icon-192.png' }); } catch (e) {}
+}
+function enableNotify(){
+  if (!window.Notification) { toast('這個瀏覽器不支援通知', true); return; }
+  Notification.requestPermission().then(function(p){ closeModal(); toast(p === 'granted' ? '已開啟通知' : '沒有開啟通知', p !== 'granted'); });
 }
 function startPoll(){
   clearInterval(pollTimer);
@@ -411,6 +426,7 @@ function openMenu(){
   var h = '<div class="menu-who"><span class="mw-i">' + (isGuest() ? '👤' : isParent() ? '🧑' : esc(D.me.emoji || '🙂')) + '</span><div class="grow">' + who + '</div></div>';
   if (isParent()) h += '<button class="menu-item" onclick="closeModal();S.adm=\'review\';goAdmin()"><span class="i">🛠️</span><span class="grow">後台' + (b ? ' <span class="badge2">' + b + '</span>' : '') + '</span>›</button>';
   else h += '<button class="menu-item" style="opacity:.5" onclick="toast(\'後台只有大人帳號可以進入\', true)"><span class="i">🔒</span><span class="grow">後台<div class="muted">僅限大人帳號</div></span></button>';
+  if (isParent() && window.Notification && Notification.permission === 'default') h += '<button class="menu-item" onclick="enableNotify()"><span class="i">🔔</span><span class="grow">開啟畫面提醒<div class="muted">App 開著時，有新登記會跳通知</div></span>›</button>';
   if (isGuest()) h += '<button class="menu-item" onclick="' + (D.hasParent ? 'loginModal()' : 'setupModal()') + '"><span class="i">🔐</span><span class="grow">' + (D.hasParent ? '帳號登入' : '建立家庭（第一次使用）') + '</span>›</button>';
   else h += '<button class="menu-item" onclick="logout()"><span class="i">🚪</span><span class="grow">登出</span>›</button>';
   h += '<button class="btn ghost full" style="margin-top:8px" onclick="closeModal()">關閉</button>';
@@ -1241,7 +1257,7 @@ function installHelp(){
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
 
 /* ---------------- 有新版本就自動更新 ---------------- */
-var APP_BUILD = 'b17';
+var APP_BUILD = 'b18';
 async function checkUpdate(){
   try {
     var h = await fetch('index.html?u=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.text(); });

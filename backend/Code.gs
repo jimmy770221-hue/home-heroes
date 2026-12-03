@@ -2,7 +2,7 @@
  * 家事小英雄 後端（Google Apps Script）
  * 綁定在「家事小英雄_資料庫」試算表。部署為網頁應用程式：執行身分＝我、存取權＝任何人。
  */
-var VERSION = 'v8';
+var VERSION = 'v9';
 var TZ = 'Asia/Taipei';
 var SHEET_ID = '1gxRxD0pm9gcxui_Z0upFfw0IuaaBvWJsw_7n1rtuQgk'; // 家事小英雄_資料庫
 
@@ -418,6 +418,7 @@ function applyAccount(req) {
   var role = req.role === 'parent' ? 'parent' : 'kid';
   var info = checkNewAccount(req.name, req.account, req.password);
   newUser(role, info, { active: 'P', emoji: role === 'kid' ? '🙂' : '', color: '' });
+  notifyParents('👤 有新的帳號申請', '「' + info.name + '」申請了' + (role === 'parent' ? '大人' : '小孩') + '帳號，等你在後台核准。');
   bump();
   return { ok: true, pending: true };
 }
@@ -534,6 +535,18 @@ function buildLoad(me, ver) {
 }
 
 /* ---------------- 小朋友 ---------------- */
+// 寄通知信給大人（失敗不影響原本動作）
+function notifyParents(subject, body) {
+  try {
+    var to = Session.getEffectiveUser().getEmail();
+    if (to) MailApp.sendEmail(to, subject, body + '\n\n打開「家事小英雄」進後台審核。');
+  } catch (e) {}
+}
+// 在 Apps Script 編輯器按一次「執行」可授權寄信並寄一封測試信
+function testMail() {
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), '🦸 家事小英雄通知測試', '收到這封信，代表通知功能正常。');
+}
+
 function submit(me, req) {
   // 小孩只能登記自己的；大人可以登記任何一個小孩的（大人登記直接加分）
   var par = me.role === 'parent';
@@ -560,6 +573,8 @@ function submit(me, req) {
   if (!rows.length) throw new Error('這些任務今天已經登記過了');
   insertRows('submissions', rows);
   insertRows('ledger', led);
+  if (!par) notifyParents('🦸 ' + kid.name + ' 登記了 ' + rows.length + ' 項任務，等你審核',
+    kid.name + ' 剛剛登記：\n' + rows.map(function (r) { return '・' + r.title + '（+' + r.points + ' 點）'; }).join('\n'));
   return { ok: true, count: rows.length };
 }
 
@@ -570,6 +585,7 @@ function requestRedeem(me, req) {
   var pendingCost = 0; readAll('redemptions').forEach(function (x) { if (x.kidId === me.id && x.status === 'pending') pendingCost += num(x.cost); });
   if (bal - pendingCost < num(r.cost)) throw new Error('點數不夠喔');
   insertRows('redemptions', [{ id: uid('x'), kidId: me.id, rewardId: r.id, title: r.title, cost: num(r.cost), status: 'pending', requestedAt: nowStr(), decidedAt: '', by: '' }]);
+  notifyParents('🎁 ' + me.name + ' 想兌換「' + r.title + '」', me.name + ' 申請兌換「' + r.title + '」，需要 ' + num(r.cost) + ' 點，等你同意。');
   return { ok: true };
 }
 
