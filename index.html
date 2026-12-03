@@ -280,6 +280,12 @@ var OPT = {
     D.redemptions.push({ id: xid, kidId: d.kidId, rewardId: '', title: d.title, cost: d.points, status: 'approved', requestedAt: nowLocal(), decidedAt: nowLocal(), by: D.me.name });
     addLed(D, d.kidId, 'redeem', '兌換：' + d.title, -d.points, xid);
   },
+  saveTask: function(D, d){
+    var it = d.item, o = it.id ? D.tasks.filter(function(x){ return x.id === it.id; })[0] : null;
+    if (o) { ['kidIds','title','points','period','emoji','days'].forEach(function(f){ if (it[f] != null) o[f] = it[f]; }); o.title = String(o.title).trim(); }
+    else D.tasks.push({ id: tmpId(), title: String(it.title).trim(), points: it.points, period: it.period, days: it.days, kidIds: it.kidIds, emoji: it.emoji, active: '1' });
+  },
+  deleteTask: function(D, d){ D.tasks = D.tasks.filter(function(x){ return x.id !== d.id; }); },
   undoLedger: function(D, d){
     var i = -1; D.ledger.forEach(function(l, j){ if (l.id === d.id) i = j; });
     if (i < 0) return;
@@ -895,9 +901,9 @@ function copyModal(pre){
       if (need.length) jobs.push({ id: '', title: t.title, points: t.points, period: t.period, days: t.days || 'both', kidIds: need.join(','), emoji: t.emoji || '⭐' });
     });
     if (!jobs.length) { toast('選的小孩都已經有這些任務了'); closeModal(); return; }
-    this.disabled = true; this.innerHTML = '<span class="spin"></span>';
-    for (var i = 0; i < jobs.length; i++) { var ok = await send('saveTask', { item: jobs[i] }, null); if (!ok) break; }
-    closeModal(); toast('已複製 ' + jobs.length + ' 個任務');
+    closeModal();
+    jobs.forEach(function(j){ OPT.saveTask(S.D, { item: j }); send('saveTask', { item: j }, null); });
+    render(); toast('已複製 ' + jobs.length + ' 個任務');
   };
 }
 function kidNames(ids){
@@ -948,8 +954,10 @@ function taskModal(id){
     var kidIds = st.all ? 'ALL' : Object.keys(st.kids).filter(function(x){ return st.kids[x]; }).join(',');
     var pts = Math.abs(Number($('tkP').value) || 0);
     if (!pts) { toast('請輸入點數', true); return; }
+    if (!String($('tkT').value).trim()) { toast('請輸入任務名稱', true); return; }
+    if (id && String(id).indexOf('tmp') === 0) { toast('正在同步，請稍等一下再編輯', true); return; }
     var item = { id: id || '', title: $('tkT').value, points: pts, period: st.period, days: st.days, kidIds: kidIds, emoji: st.emoji };
-    if (await act('saveTask', { item: item }, '已儲存', this)) closeModal();
+    closeModal(); act('saveTask', { item: item }, '已儲存');
   };
   if (id) $('tkD').onclick = function(){ confirmBox('確定刪除任務「' + esc(t.title) + '」？', '刪除', function(){ return act('deleteTask', { id: id }, '已刪除'); }, true); };
 }
@@ -1187,7 +1195,7 @@ function installHelp(){
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
 
 /* ---------------- 有新版本就自動更新 ---------------- */
-var APP_BUILD = 'b14';
+var APP_BUILD = 'b15';
 async function checkUpdate(){
   try {
     var h = await fetch('index.html?u=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.text(); });
