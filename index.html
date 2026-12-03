@@ -851,8 +851,54 @@ function pTasks(){
     h += '<div class="task tap" onclick="taskModal(\'' + t.id + '\')"><div class="emo">' + esc(t.emoji || '⭐') + '</div><div class="grow"><div class="t">' + esc(t.title) + ' <span class="plus">+' + t.points + '</span></div>' +
       '<div class="muted">' + kidNames(t.kidIds) + '・' + periodName(t.period) + '・' + dayName(t.days || 'both') + '</div></div><span class="muted">編輯 ›</span></div>';
   });
-  h += '<button class="btn full" style="margin-top:8px" onclick="taskModal()">＋ 新增任務</button></div>';
+  h += '<div class="row" style="margin-top:8px"><button class="btn full grow" onclick="taskModal()">＋ 新增任務</button>' +
+    (list.length ? '<button class="btn ghost grow" onclick="copyModal()">📋 複製給其他小孩</button>' : '') + '</div></div>';
   return h;
+}
+// 複製任務給其他小孩（同名同期間同平假日的不會重複建立）
+function copyModal(pre){
+  var D = S.D;
+  var src = D.tasks.filter(function(t){
+    if (pre) return t.id === pre;
+    var okP = t.period === 'both' || t.period === S.taskPeriod;
+    var dd = t.days || 'both';
+    var okD = dd === 'both' || dd === S.taskDays;
+    var ids = String(t.kidIds);
+    var okK = S.taskKid === 'ALL' || ids === 'ALL' || ids.split(',').indexOf(S.taskKid) >= 0;
+    return okP && okD && okK;
+  });
+  var st = { t: {}, k: {} };
+  src.forEach(function(t){ st.t[t.id] = 1; });
+  if (S.taskKid !== 'ALL') { /* 預設不選來源小孩本人 */ }
+  function tHtml(){ return src.map(function(t){ return '<button type="button" class="pick ' + (st.t[t.id] ? 'on' : '') + '" data-t="' + t.id + '">' + esc(t.emoji || '⭐') + ' ' + esc(t.title) + ' +' + t.points + '</button>'; }).join(''); }
+  function kHtml(){ return D.kids.map(function(k){ return '<button type="button" class="pick ' + (st.k[k.id] ? 'on' : '') + '" data-k="' + k.id + '">' + esc(k.emoji) + ' ' + esc(k.name) + '</button>'; }).join(''); }
+  openModal('<h2>📋 複製任務給其他小孩</h2>' +
+    '<div class="muted" style="margin-bottom:8px">期間與平日／假日設定會一起複製；對方已經有同名任務的會自動略過。</div>' +
+    '<div class="field"><label>要複製哪些任務（點一下選取／取消）</label><div class="wrapflex" id="cpT">' + tHtml() + '</div></div>' +
+    '<div class="field"><label>複製給誰</label><div class="wrapflex" id="cpK">' + kHtml() + '</div></div>' +
+    '<div class="row" style="margin-top:14px"><button class="btn ghost grow" onclick="closeModal()">取消</button><button class="btn ok grow" id="cpS">複製</button></div>');
+  $('cpT').onclick = function(ev){ var b = ev.target.closest('button'); if (!b) return; st.t[b.dataset.t] = !st.t[b.dataset.t]; this.innerHTML = tHtml(); };
+  $('cpK').onclick = function(ev){ var b = ev.target.closest('button'); if (!b) return; st.k[b.dataset.k] = !st.k[b.dataset.k]; this.innerHTML = kHtml(); };
+  $('cpS').onclick = async function(){
+    var tg = D.kids.filter(function(k){ return st.k[k.id]; }).map(function(k){ return k.id; });
+    var ts = src.filter(function(t){ return st.t[t.id]; });
+    if (!ts.length) { toast('請選要複製的任務', true); return; }
+    if (!tg.length) { toast('請選要複製給誰', true); return; }
+    var jobs = [];
+    ts.forEach(function(t){
+      var ids = String(t.kidIds);
+      if (ids === 'ALL') return;
+      var have = D.tasks.filter(function(x){ return x.title === t.title && x.period === t.period && (x.days || 'both') === (t.days || 'both'); });
+      var need = tg.filter(function(kid){
+        return !have.some(function(x){ var xi = String(x.kidIds); return xi === 'ALL' || xi.split(',').indexOf(kid) >= 0; });
+      });
+      if (need.length) jobs.push({ id: '', title: t.title, points: t.points, period: t.period, days: t.days || 'both', kidIds: need.join(','), emoji: t.emoji || '⭐' });
+    });
+    if (!jobs.length) { toast('選的小孩都已經有這些任務了'); closeModal(); return; }
+    this.disabled = true; this.innerHTML = '<span class="spin"></span>';
+    for (var i = 0; i < jobs.length; i++) { var ok = await send('saveTask', { item: jobs[i] }, null); if (!ok) break; }
+    closeModal(); toast('已複製 ' + jobs.length + ' 個任務');
+  };
 }
 function kidNames(ids){
   if (!ids || ids === 'ALL') return '全部小孩';
@@ -886,7 +932,7 @@ function taskModal(id){
     '<div class="field"><label>平日還是假日要做</label><div class="seg" id="tkDay">' + dayHtml() + '</div></div>' +
     '<div class="field"><label>哪些小孩要做</label><div class="wrapflex" id="tkK">' + kidsHtml() + '</div></div>' +
     '<div class="field"><label>圖示</label>' + emojiPicker('tkE', st.emoji) + '</div>' +
-    '<div class="row" style="margin-top:14px">' + (id ? '<button class="btn bad" id="tkD">刪除</button>' : '') +
+    '<div class="row" style="margin-top:14px">' + (id ? '<button class="btn bad" id="tkD">刪除</button><button class="btn ghost" onclick="closeModal();copyModal(\'' + id + '\')">📋 複製</button>' : '') +
     '<button class="btn ghost grow" onclick="closeModal()">取消</button><button class="btn ok grow" id="tkS">儲存</button></div>');
   bindEmoji('tkE', function(e){ st.emoji = e; });
   $('tkPer').onclick = function(ev){ var b = ev.target.closest('button'); if (!b) return; st.period = b.dataset.p; this.innerHTML = perHtml(); };
@@ -961,7 +1007,6 @@ function pMode(){
     h += '<div class="list-item"><span>' + (x.type === 'work' ? '💼' : '🎌') + '</span><div class="grow">' + fmtDate(x.date) + ' ' + esc(x.name) + (x.type === 'work' ? ' <span class="chip">補班，算平日</span>' : '') + '<div class="muted">' + esc(x.date) + '</div></div>' +
       '<button class="btn ghost small" onclick="confirmBox(\'刪除 ' + esc(x.date) + ' ' + esc(x.name) + '？\',\'刪除\',function(){return act(\'deleteHoliday\',{id:\'' + x.id + '\'},\'已刪除\')},true)">刪除</button></div>';
   });
-  if (S.holOpen && hol.length > 8) h += '<button class="btn ghost full" style="margin-top:8px" onclick="S.holOpen=false;render()">▲ 收起</button>';
   h += '<button class="btn full" style="margin-top:8px" onclick="holModal()">＋ 新增假日／補班日</button><p class="muted">已預先放入 2026、2027 年政府公告的國定假日與補假。</p></div>';
   return h;
 }
@@ -1142,7 +1187,7 @@ function installHelp(){
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
 
 /* ---------------- 有新版本就自動更新 ---------------- */
-var APP_BUILD = 'b13';
+var APP_BUILD = 'b14';
 async function checkUpdate(){
   try {
     var h = await fetch('index.html?u=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.text(); });
